@@ -106,4 +106,5 @@ Consulta `.kiro/specs/football-card-portfolio/implementation-notes.md` para lo p
 - Verificado el 2026-11-11: typecheck OK, 371/371 tests del backend y 157/157 del frontend.
 - Los matchers de jest-dom se registran a mano en `frontend/src/test/setup.ts`: con Vitest 5,
   `import '@testing-library/jest-dom/vitest'` no basta (ver las notas de implementación).
-- El repositorio git no tiene ningún commit todavía: todo está sin versionar.
+- Código en un repositorio privado de GitHub: `JordiLlopis10/cromoteca`, rama `main`. `git push`
+  se autentica con el gestor de credenciales de Windows; `gh` está instalado pero sin sesión.

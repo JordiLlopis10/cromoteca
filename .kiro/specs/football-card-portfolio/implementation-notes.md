@@ -18,7 +18,7 @@ documentos no se han modificado, salvo las casillas de `tasks.md`.
 | --- | --- | --- |
 | Tests del frontend en rojo (2026-11-11) | 106 de 157 fallaban con `Invalid Chai property: toBeInTheDocument`. Con Vitest 5.1, `@testing-library/jest-dom/vitest` se carga fuera del ejecutor de módulos de Vitest y registra sus matchers en otra instancia de `expect`, no en la que usan los tests. | Resuelto: `src/test/setup.ts` registra los matchers con `expect.extend(matchers)` desde `@testing-library/jest-dom/matchers`. 157/157 en verde en tres ejecuciones seguidas. |
 | Backend | Typecheck sin errores y 371/371 tests (unitarios e integración) en verde el 2026-11-11. | OK |
-| Git | El repositorio no tiene ningún commit: todo el proyecto está sin versionar. | Pendiente de decidir |
+| Git | El proyecto estuvo sin versionar hasta el 2026-11-11. | Resuelto: repositorio privado en GitHub (`JordiLlopis10/cromoteca`). |
 
 ## Sin verificar
 
