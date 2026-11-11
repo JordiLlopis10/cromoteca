@@ -1,0 +1,957 @@
+openapi: 3.0.3
+info:
+  title: Cromoteca API
+  version: 0.1.0
+  description: >
+    API de gestión de colecciones de cromos de fútbol. Todos los endpoints requieren
+    un token de sesión en la cabecera `Authorization: Bearer <token>` salvo los de
+    `/auth` y `/health`. Las sesiones duran 24 horas desde su creación.
+servers:
+  - url: /api
+tags:
+  - name: Autenticación
+  - name: Cromos
+  - name: Colecciones
+  - name: Búsqueda
+  - name: Precios
+  - name: Álbum
+  - name: Lista de deseos
+  - name: Estadísticas
+  - name: Exportación
+  - name: Sistema
+
+security:
+  - bearerAuth: []
+
+paths:
+  /health:
+    get:
+      tags: [Sistema]
+      summary: Comprueba que la API y la base de datos responden
+      security: []
+      responses:
+        '200':
+          description: Servicio operativo
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  status: { type: string, example: ok }
+        '500': { $ref: '#/components/responses/Error' }
+
+  /auth/register:
+    post:
+      tags: [Autenticación]
+      summary: Crea una cuenta con email y contraseña
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/Credentials' }
+      responses:
+        '201':
+          description: Cuenta creada y sesión iniciada
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/AuthResponse' }
+        '400': { $ref: '#/components/responses/Error' }
+        '409': { $ref: '#/components/responses/Error' }
+
+  /auth/login:
+    post:
+      tags: [Autenticación]
+      summary: Inicia sesión
+      description: Tras 5 intentos fallidos la cuenta se bloquea 15 minutos.
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/Credentials' }
+      responses:
+        '200':
+          description: Sesión iniciada
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/AuthResponse' }
+        '400': { $ref: '#/components/responses/Error' }
+        '401': { $ref: '#/components/responses/Error' }
+        '429': { $ref: '#/components/responses/Error' }
+
+  /auth/google:
+    get:
+      tags: [Autenticación]
+      summary: Inicia el flujo de Google OAuth
+      security: []
+      responses:
+        '302':
+          description: Redirige a Google, o a /login?error=... si no está configurado
+
+  /auth/google/callback:
+    get:
+      tags: [Autenticación]
+      summary: Recibe la respuesta de Google
+      description: >
+        Redirige a `/auth/callback#token=...` en el frontend, o a `/login?error=...` con
+        `oauth_denied`, `oauth_timeout` (más de 300 segundos) u `oauth_failed`.
+      security: []
+      responses:
+        '302':
+          description: Redirige al frontend
+
+  /auth/logout:
+    post:
+      tags: [Autenticación]
+      summary: Termina la sesión actual
+      responses:
+        '200':
+          description: Sesión terminada
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Success' }
+        '401': { $ref: '#/components/responses/Error' }
+
+  /auth/session:
+    get:
+      tags: [Autenticación]
+      summary: Devuelve el usuario de la sesión actual
+      responses:
+        '200':
+          description: Sesión válida
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  user: { $ref: '#/components/schemas/User' }
+        '401': { $ref: '#/components/responses/Error' }
+
+  /cards:
+    post:
+      tags: [Cromos]
+      summary: Añade un cromo
+      description: >
+        Admite JSON o `multipart/form-data` con la imagen en el campo `image`. Si la
+        colección no existe se da de alta. Si el número estaba en la lista de deseos,
+        se elimina de ella.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/CardInput' }
+          multipart/form-data:
+            schema:
+              allOf:
+                - $ref: '#/components/schemas/CardInput'
+                - type: object
+                  properties:
+                    image:
+                      type: string
+                      format: binary
+                      description: JPEG, PNG o WEBP de hasta 10 MB
+      responses:
+        '201':
+          description: Cromo creado
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/CardResponse' }
+        '400': { $ref: '#/components/responses/Error' }
+        '401': { $ref: '#/components/responses/Error' }
+        '409': { $ref: '#/components/responses/Error' }
+        '500': { $ref: '#/components/responses/Error' }
+        '504': { $ref: '#/components/responses/Error' }
+    get:
+      tags: [Cromos]
+      summary: Lista los cromos del usuario
+      parameters:
+        - { name: page, in: query, schema: { type: integer, minimum: 1, default: 1 } }
+        - {
+            name: limit,
+            in: query,
+            schema: { type: integer, minimum: 1, maximum: 100, default: 50 },
+          }
+        - { name: collectionId, in: query, schema: { type: string, format: uuid } }
+        - { name: season, in: query, schema: { type: integer } }
+        - { name: player, in: query, description: Texto parcial, schema: { type: string } }
+        - { name: team, in: query, description: Texto parcial, schema: { type: string } }
+      responses:
+        '200':
+          description: Página de cromos
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  cards:
+                    type: array
+                    items: { $ref: '#/components/schemas/Card' }
+                  pagination:
+                    type: object
+                    properties:
+                      currentPage: { type: integer }
+                      totalPages: { type: integer }
+                      totalCount: { type: integer }
+        '400': { $ref: '#/components/responses/Error' }
+        '401': { $ref: '#/components/responses/Error' }
+
+  /cards/grouped:
+    get:
+      tags: [Cromos]
+      summary: Agrupa los cromos por una categoría
+      description: >
+        Los cromos de cada grupo se ordenan alfabéticamente. Con `collection` y `season`
+        también aparecen, con conteo 0, los valores del catálogo sin cromos.
+      parameters:
+        - name: by
+          in: query
+          required: true
+          schema: { type: string, enum: [season, collection, player, team] }
+      responses:
+        '200':
+          description: Grupos de cromos
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  by: { type: string }
+                  groups:
+                    type: array
+                    items:
+                      type: object
+                      properties:
+                        key: { type: string }
+                        label: { type: string }
+                        count: { type: integer }
+                        cards:
+                          type: array
+                          items: { $ref: '#/components/schemas/Card' }
+        '400': { $ref: '#/components/responses/Error' }
+        '401': { $ref: '#/components/responses/Error' }
+
+  /cards/{id}:
+    parameters:
+      - { $ref: '#/components/parameters/Id' }
+    get:
+      tags: [Cromos]
+      summary: Devuelve un cromo
+      responses:
+        '200':
+          description: Cromo
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  card: { $ref: '#/components/schemas/Card' }
+        '401': { $ref: '#/components/responses/Error' }
+        '403': { $ref: '#/components/responses/Error' }
+        '404': { $ref: '#/components/responses/Error' }
+    put:
+      tags: [Cromos]
+      summary: Modifica un cromo
+      description: Admite cambios parciales. El resultado se valida como en la creación.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/CardChanges' }
+      responses:
+        '200':
+          description: Cromo actualizado
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/CardResponse' }
+        '400': { $ref: '#/components/responses/Error' }
+        '401': { $ref: '#/components/responses/Error' }
+        '403': { $ref: '#/components/responses/Error' }
+        '404': { $ref: '#/components/responses/Error' }
+        '409': { $ref: '#/components/responses/Error' }
+    delete:
+      tags: [Cromos]
+      summary: Elimina un cromo y sus imágenes
+      responses:
+        '200':
+          description: Cromo eliminado
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Success' }
+        '401': { $ref: '#/components/responses/Error' }
+        '403': { $ref: '#/components/responses/Error' }
+        '404': { $ref: '#/components/responses/Error' }
+
+  /cards/{id}/image:
+    parameters:
+      - { $ref: '#/components/parameters/Id' }
+    post:
+      tags: [Cromos]
+      summary: Añade o sustituye la imagen de un cromo
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema:
+              type: object
+              required: [image]
+              properties:
+                image: { type: string, format: binary }
+      responses:
+        '200':
+          description: Imagen actualizada
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/CardResponse' }
+        '400': { $ref: '#/components/responses/Error' }
+        '401': { $ref: '#/components/responses/Error' }
+        '403': { $ref: '#/components/responses/Error' }
+        '404': { $ref: '#/components/responses/Error' }
+        '504': { $ref: '#/components/responses/Error' }
+
+  /collections:
+    get:
+      tags: [Colecciones]
+      summary: Lista el catálogo con el progreso del usuario
+      responses:
+        '200':
+          description: Colecciones
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  collections:
+                    type: array
+                    items: { $ref: '#/components/schemas/CollectionSummary' }
+        '401': { $ref: '#/components/responses/Error' }
+    post:
+      tags: [Colecciones]
+      summary: Da de alta una colección en el catálogo
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [name, season, publisher, totalSequenceNumbers]
+              properties:
+                name: { type: string, maxLength: 100 }
+                season: { type: integer, minimum: 1900, maximum: 2100 }
+                publisher: { type: string, maxLength: 50 }
+                totalSequenceNumbers: { type: integer, minimum: 1 }
+      responses:
+        '201':
+          description: Colección creada
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  success: { type: boolean }
+                  collection: { $ref: '#/components/schemas/CollectionSummary' }
+        '400': { $ref: '#/components/responses/Error' }
+        '401': { $ref: '#/components/responses/Error' }
+        '409': { $ref: '#/components/responses/Error' }
+
+  /search/cards:
+    post:
+      tags: [Búsqueda]
+      summary: Busca cromos con varios filtros a la vez
+      description: >
+        Devuelve hasta 100 cromos e indica el total. Jugador y equipo admiten texto
+        parcial de al menos 2 caracteres. No distingue mayúsculas.
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                playerName: { type: string, minLength: 2 }
+                team: { type: string, minLength: 2 }
+                season: { type: integer }
+                collectionName: { type: string }
+                acquisitionSource: { type: string, enum: [purchased, pack_opening] }
+      responses:
+        '200':
+          description: Resultado de la búsqueda
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  cards:
+                    type: array
+                    items: { $ref: '#/components/schemas/Card' }
+                  totalCount: { type: integer }
+                  hasMore: { type: boolean }
+                  executionTime: { type: integer, description: Milisegundos }
+                  message: { type: string, nullable: true }
+        '400': { $ref: '#/components/responses/Error' }
+        '401': { $ref: '#/components/responses/Error' }
+        '504': { $ref: '#/components/responses/Error' }
+
+  /prices/{cardId}:
+    parameters:
+      - { $ref: '#/components/parameters/CardId' }
+    get:
+      tags: [Precios]
+      summary: Precios de mercado de un cromo
+      description: >
+        Usa la caché durante 24 horas. Una fuente que no responde en 3 segundos se
+        descarta. Si fallan todas y hay caché antigua, se devuelve con `isStale: true`.
+      responses:
+        '200':
+          description: Precios agregados
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/PriceResult' }
+        '401': { $ref: '#/components/responses/Error' }
+        '403': { $ref: '#/components/responses/Error' }
+        '404': { $ref: '#/components/responses/Error' }
+
+  /prices/{cardId}/history:
+    parameters:
+      - { $ref: '#/components/parameters/CardId' }
+    get:
+      tags: [Precios]
+      summary: Historial de precios por día
+      parameters:
+        - { name: days, in: query, schema: { type: integer, minimum: 1, maximum: 90, default: 30 } }
+      responses:
+        '200':
+          description: Historial
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  history:
+                    type: array
+                    items:
+                      type: object
+                      properties:
+                        date: { type: string, format: date }
+                        prices:
+                          type: array
+                          items: { $ref: '#/components/schemas/PriceData' }
+                        average: { type: number }
+                        min: { type: number }
+                        max: { type: number }
+                  summary:
+                    type: object
+                    properties:
+                      average: { type: number }
+                      min: { type: number }
+                      max: { type: number }
+                      currency: { type: string, nullable: true }
+                      count: { type: integer }
+                  notice:
+                    type: string
+                    nullable: true
+                    enum: [limited, none]
+                    description: limited con menos de 7 días de datos; none sin datos
+                  message: { type: string, nullable: true }
+        '400': { $ref: '#/components/responses/Error' }
+        '401': { $ref: '#/components/responses/Error' }
+        '403': { $ref: '#/components/responses/Error' }
+        '404': { $ref: '#/components/responses/Error' }
+
+  /albums/{collectionId}/pages/{pageNumber}:
+    parameters:
+      - { $ref: '#/components/parameters/CollectionId' }
+      - name: pageNumber
+        in: path
+        required: true
+        schema: { type: integer, minimum: 1 }
+    get:
+      tags: [Álbum]
+      summary: Página de un álbum, con 9 ranuras
+      responses:
+        '200':
+          description: Página del álbum
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  slots:
+                    type: array
+                    items: { $ref: '#/components/schemas/AlbumSlot' }
+                  currentPage: { type: integer }
+                  totalPages: { type: integer }
+                  collectionInfo: { $ref: '#/components/schemas/CollectionSummary' }
+        '400': { $ref: '#/components/responses/Error' }
+        '401': { $ref: '#/components/responses/Error' }
+        '404': { $ref: '#/components/responses/Error' }
+
+  /albums/{collectionId}/metadata:
+    parameters:
+      - { $ref: '#/components/parameters/CollectionId' }
+    get:
+      tags: [Álbum]
+      summary: Resumen de una colección
+      responses:
+        '200':
+          description: Resumen
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/CollectionSummary' }
+        '401': { $ref: '#/components/responses/Error' }
+        '404': { $ref: '#/components/responses/Error' }
+
+  /wishlist:
+    post:
+      tags: [Lista de deseos]
+      summary: Añade un cromo a la lista de deseos
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [collectionId, sequenceNumber]
+              properties:
+                collectionId: { type: string, format: uuid }
+                sequenceNumber: { type: integer, minimum: 1 }
+                priority: { $ref: '#/components/schemas/Priority' }
+                status: { $ref: '#/components/schemas/WishStatus' }
+      responses:
+        '201':
+          description: Entrada creada
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  success: { type: boolean }
+                  wishlistEntry: { $ref: '#/components/schemas/WishlistEntry' }
+        '400': { $ref: '#/components/responses/Error' }
+        '401': { $ref: '#/components/responses/Error' }
+        '404': { $ref: '#/components/responses/Error' }
+        '409':
+          description: El cromo ya está en la lista, o ya se posee
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ErrorResponse' }
+    get:
+      tags: [Lista de deseos]
+      summary: Lista hasta 500 entradas
+      description: >
+        `marketPrice` solo viene si el precio está en caché; el resto se pide con
+        `GET /wishlist/{id}/price`.
+      parameters:
+        - name: priority
+          in: query
+          schema: { $ref: '#/components/schemas/Priority' }
+      responses:
+        '200':
+          description: Lista de deseos
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  items:
+                    type: array
+                    items: { $ref: '#/components/schemas/WishlistEntry' }
+                  totalCount: { type: integer }
+        '400': { $ref: '#/components/responses/Error' }
+        '401': { $ref: '#/components/responses/Error' }
+
+  /wishlist/{id}:
+    parameters:
+      - { $ref: '#/components/parameters/Id' }
+    put:
+      tags: [Lista de deseos]
+      summary: Cambia la prioridad o el estado de una entrada
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                priority: { $ref: '#/components/schemas/Priority' }
+                status: { $ref: '#/components/schemas/WishStatus' }
+      responses:
+        '200':
+          description: Entrada actualizada
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  success: { type: boolean }
+                  wishlistEntry: { $ref: '#/components/schemas/WishlistEntry' }
+        '400': { $ref: '#/components/responses/Error' }
+        '401': { $ref: '#/components/responses/Error' }
+        '403': { $ref: '#/components/responses/Error' }
+        '404': { $ref: '#/components/responses/Error' }
+    delete:
+      tags: [Lista de deseos]
+      summary: Elimina una entrada
+      responses:
+        '200':
+          description: Entrada eliminada
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Success' }
+        '401': { $ref: '#/components/responses/Error' }
+        '403': { $ref: '#/components/responses/Error' }
+        '404': { $ref: '#/components/responses/Error' }
+
+  /wishlist/{id}/price:
+    parameters:
+      - { $ref: '#/components/parameters/Id' }
+    get:
+      tags: [Lista de deseos]
+      summary: Precio de mercado de un cromo deseado
+      responses:
+        '200':
+          description: Precios agregados
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/PriceResult' }
+        '401': { $ref: '#/components/responses/Error' }
+        '403': { $ref: '#/components/responses/Error' }
+        '404': { $ref: '#/components/responses/Error' }
+
+  /statistics/collection:
+    get:
+      tags: [Estadísticas]
+      summary: Estadísticas de la colección
+      responses:
+        '200':
+          description: Estadísticas
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  totalCards: { type: integer }
+                  cardsByAcquisition:
+                    type: object
+                    properties:
+                      purchased: { type: integer }
+                      packOpening: { type: integer }
+                  collectionsByCompletion:
+                    type: array
+                    items:
+                      type: object
+                      properties:
+                        collectionId: { type: string, format: uuid }
+                        collectionName: { type: string }
+                        season: { type: integer }
+                        totalCards: { type: integer }
+                        ownedCards: { type: integer }
+                        completionPercentage: { type: number }
+                  topValuableCards:
+                    type: array
+                    maxItems: 5
+                    items:
+                      type: object
+                      properties:
+                        card: { $ref: '#/components/schemas/Card' }
+                        currentMarketPrice: { type: number }
+                  message: { type: string, nullable: true }
+                  marketDataMessage: { type: string, nullable: true }
+        '401': { $ref: '#/components/responses/Error' }
+
+  /statistics/investment:
+    get:
+      tags: [Estadísticas]
+      summary: Inversión y valor estimado
+      description: >
+        Las sumas no mezclan monedas: los campos principales corresponden a la moneda
+        con más cromos y `byCurrency` trae el detalle de todas. La rentabilidad solo
+        considera los cromos con precio de mercado conocido.
+      responses:
+        '200':
+          description: Inversión
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  totalInvestment: { type: number }
+                  currency: { type: string }
+                  breakdown:
+                    type: object
+                    properties:
+                      directPurchases: { type: number }
+                      packOpenings: { type: number }
+                  byCurrency:
+                    type: array
+                    items:
+                      type: object
+                      properties:
+                        currency: { type: string }
+                        totalInvestment: { type: number }
+                        breakdown:
+                          type: object
+                          properties:
+                            directPurchases: { type: number }
+                            packOpenings: { type: number }
+                  estimatedValue: { type: number }
+                  roi: { type: number, nullable: true, description: Porcentaje }
+                  pricedCards: { type: integer }
+        '401': { $ref: '#/components/responses/Error' }
+
+  /export/csv:
+    get:
+      tags: [Exportación]
+      summary: Descarga todos los cromos en CSV
+      description: >
+        UTF-8 con la cabecera `player,team,season,collection,acquisition_source,price,currency`.
+        Por encima de 10.000 cromos la respuesta se genera por lotes.
+      responses:
+        '200':
+          description: Archivo collection_export_YYYYMMDD_HHMMSS.csv
+          content:
+            text/csv:
+              schema: { type: string }
+        '401': { $ref: '#/components/responses/Error' }
+
+components:
+  securitySchemes:
+    bearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+
+  parameters:
+    Id:
+      name: id
+      in: path
+      required: true
+      schema: { type: string, format: uuid }
+    CardId:
+      name: cardId
+      in: path
+      required: true
+      schema: { type: string, format: uuid }
+    CollectionId:
+      name: collectionId
+      in: path
+      required: true
+      schema: { type: string, format: uuid }
+
+  responses:
+    Error:
+      description: >
+        Error con formato común. Códigos: 400 validación, 401 sin sesión, 403 recurso
+        ajeno, 404 no encontrado, 409 duplicado, 429 demasiados intentos, 500 error
+        interno o de base de datos, 504 tiempo agotado.
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/ErrorResponse' }
+
+  schemas:
+    Credentials:
+      type: object
+      required: [email, password]
+      properties:
+        email: { type: string, format: email }
+        password: { type: string, minLength: 8, maxLength: 128 }
+
+    User:
+      type: object
+      properties:
+        id: { type: string, format: uuid }
+        email: { type: string, format: email }
+
+    AuthResponse:
+      type: object
+      properties:
+        success: { type: boolean }
+        token: { type: string }
+        expiresAt: { type: string, format: date-time }
+        user: { $ref: '#/components/schemas/User' }
+
+    Success:
+      type: object
+      properties:
+        success: { type: boolean }
+
+    ErrorResponse:
+      type: object
+      properties:
+        error:
+          type: object
+          properties:
+            category:
+              type: string
+              enum:
+                - VALIDATION_ERROR
+                - AUTHENTICATION_ERROR
+                - AUTHORIZATION_ERROR
+                - NOT_FOUND_ERROR
+                - DUPLICATE_ERROR
+                - RATE_LIMIT_ERROR
+                - TIMEOUT_ERROR
+                - DATABASE_ERROR
+                - INTERNAL_SERVER_ERROR
+            message: { type: string }
+            statusCode: { type: integer }
+            details:
+              type: object
+              description: Mensaje por campo en los errores de validación
+              additionalProperties: true
+            timestamp: { type: string, format: date-time }
+            requestId: { type: string }
+
+    CardChanges:
+      type: object
+      properties:
+        playerName: { type: string, maxLength: 100 }
+        team: { type: string, maxLength: 50 }
+        season: { type: integer, minimum: 1900, maximum: 2100 }
+        collectionName: { type: string, maxLength: 100 }
+        acquisitionSource: { type: string, enum: [purchased, pack_opening] }
+        purchasePrice:
+          type: number
+          minimum: 0.01
+          maximum: 999999.99
+          description: Obligatorio si acquisitionSource es purchased
+        packCost:
+          type: number
+          minimum: 0.01
+          maximum: 999999.99
+          description: Opcional. Si no se indica se guarda 0.00
+        currency: { type: string, example: EUR, description: Código ISO 4217 }
+        sequenceNumber: { type: integer, minimum: 1, nullable: true }
+        publisher:
+          type: string
+          maxLength: 50
+          description: Solo si la colección no existe
+        totalSequenceNumbers:
+          type: integer
+          minimum: 1
+          description: Solo si la colección no existe
+
+    CardInput:
+      allOf:
+        - $ref: '#/components/schemas/CardChanges'
+        - type: object
+          required: [playerName, team, season, collectionName, acquisitionSource]
+
+    Card:
+      type: object
+      properties:
+        id: { type: string, format: uuid }
+        userId: { type: string, format: uuid }
+        playerName: { type: string }
+        team: { type: string }
+        season: { type: integer }
+        collectionName: { type: string }
+        collectionId: { type: string, format: uuid }
+        acquisitionSource: { type: string, enum: [purchased, pack_opening] }
+        purchasePrice: { type: number, nullable: true }
+        packCost: { type: number, nullable: true }
+        currency: { type: string }
+        imageUrl: { type: string, nullable: true }
+        thumbnailUrl: { type: string, nullable: true }
+        optimizedUrl: { type: string, nullable: true }
+        sequenceNumber: { type: integer, nullable: true }
+        createdAt: { type: string, format: date-time }
+        updatedAt: { type: string, format: date-time }
+
+    CardResponse:
+      type: object
+      properties:
+        success: { type: boolean }
+        card: { $ref: '#/components/schemas/Card' }
+
+    CollectionSummary:
+      type: object
+      properties:
+        id: { type: string, format: uuid }
+        name: { type: string }
+        publisher: { type: string }
+        season: { type: integer }
+        totalCards: { type: integer }
+        ownedCards: { type: integer }
+        completionPercentage: { type: number, description: Con 1 decimal }
+
+    PriceData:
+      type: object
+      properties:
+        amount: { type: number }
+        currency: { type: string }
+        source: { type: string, enum: [ebay, wallapop, vinted, mock] }
+        listingType: { type: string, enum: [sale, listing] }
+        timestamp: { type: string, format: date-time }
+        url: { type: string }
+
+    AggregatedPrices:
+      type: object
+      properties:
+        currency: { type: string }
+        last30Days:
+          type: object
+          properties:
+            sales:
+              type: array
+              items: { $ref: '#/components/schemas/PriceData' }
+            listings:
+              type: array
+              items: { $ref: '#/components/schemas/PriceData' }
+            average: { type: number }
+            min: { type: number }
+            max: { type: number }
+        sales90Days:
+          type: array
+          items: { $ref: '#/components/schemas/PriceData' }
+        currentListings:
+          type: array
+          items: { $ref: '#/components/schemas/PriceData' }
+        dataAge: { type: integer, description: Segundos desde la última actualización }
+        isSimulated: { type: boolean, description: Datos del proveedor simulado }
+
+    PriceResult:
+      type: object
+      properties:
+        prices:
+          allOf:
+            - $ref: '#/components/schemas/AggregatedPrices'
+          nullable: true
+        isStale: { type: boolean }
+        message: { type: string, nullable: true }
+
+    Priority:
+      type: string
+      enum: [low, medium, high]
+      default: medium
+
+    WishStatus:
+      type: string
+      enum: [wanted, needed]
+      default: wanted
+
+    WishlistEntry:
+      type: object
+      properties:
+        id: { type: string, format: uuid }
+        collectionId: { type: string, format: uuid }
+        collectionName: { type: string }
+        season: { type: integer }
+        sequenceNumber: { type: integer }
+        priority: { $ref: '#/components/schemas/Priority' }
+        status: { $ref: '#/components/schemas/WishStatus' }
+        createdAt: { type: string, format: date-time }
+        marketPrice: { $ref: '#/components/schemas/AggregatedPrices' }
+
+    AlbumSlot:
+      type: object
+      properties:
+        sequenceNumber: { type: integer }
+        card: { $ref: '#/components/schemas/Card' }
+        isEmpty: { type: boolean }
+        wishlistEntry:
+          type: object
+          properties:
+            id: { type: string, format: uuid }
+            priority: { $ref: '#/components/schemas/Priority' }
+            status: { $ref: '#/components/schemas/WishStatus' }
+            addedAt: { type: string, format: date-time }

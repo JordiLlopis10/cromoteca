@@ -1,0 +1,51 @@
+# Dependencias
+node_modules/
+
+# Builds
+dist/
+build/
+coverage/
+*.tsbuildinfo
+
+# Prisma (el cliente se genera con `prisma generate`)
+backend/src/generated/
+
+# Entorno y secretos
+.env
+.env.*
+!.env.example
+!.env.production.example
+*.pem
+*.key
+*.crt
+*.p12
+*.pfx
+backend/.keys/
+deploy/nginx/certs/*
+!deploy/nginx/certs/README.txt
+
+# Datos locales (modo sin Docker), copias de seguridad y exportaciones
+backend/.local/
+backend/logs/
+*.log
+/*.sql
+*.dump
+*.sql.gz
+collection_export_*.csv
+
+# Tests E2E
+frontend/test-results/
+frontend/playwright-report/
+frontend/blob-report/
+
+# Configuración local de herramientas (puede contener claves)
+.claude/settings.local.json
+CLAUDE.local.md
+.kiro/settings/
+
+# Editor / SO
+.vscode/*
+!.vscode/extensions.json
+.idea/
+.DS_Store
+Thumbs.db

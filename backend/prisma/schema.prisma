@@ -1,0 +1,143 @@
+// Esquema de datos de Cromoteca.
+//
+// Las restricciones CHECK y la extensión pg_trgm no se pueden expresar en Prisma:
+// viven en la migración SQL (prisma/migrations/*_init/migration.sql).
+
+generator client {
+  provider     = "prisma-client"
+  output       = "../src/generated/prisma"
+  moduleFormat = "cjs"
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+model User {
+  id           String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  email        String   @unique @db.VarChar(255)
+  passwordHash String?  @map("password_hash") @db.VarChar(255) // NULL para cuentas solo-OAuth
+  authProvider String   @map("auth_provider") @db.VarChar(50) // 'local' | 'google'
+  googleId     String?  @unique @map("google_id") @db.VarChar(255)
+  createdAt    DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt    DateTime @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  sessions Session[]
+  cards    Card[]
+  wishlist WishlistItem[]
+
+  @@map("users")
+}
+
+model Session {
+  id        String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  userId    String   @map("user_id") @db.Uuid
+  tokenHash String   @unique @map("token_hash") @db.Char(64) // SHA-256 del JWT, nunca el token en claro
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  expiresAt DateTime @map("expires_at") @db.Timestamptz(6)
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId], map: "idx_sessions_user_id")
+  @@index([expiresAt], map: "idx_sessions_expires_at")
+  @@map("sessions")
+}
+
+model Collection {
+  id                   String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  name                 String   @db.VarChar(100)
+  publisher            String   @db.VarChar(50)
+  season               Int
+  totalSequenceNumbers Int      @map("total_sequence_numbers")
+  createdAt            DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  cards    Card[]
+  wishlist WishlistItem[]
+
+  @@unique([name, season])
+  @@index([season], map: "idx_collections_season")
+  @@index([publisher], map: "idx_collections_publisher")
+  @@map("collections")
+}
+
+model Card {
+  id                String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  userId            String   @map("user_id") @db.Uuid
+  collectionId      String   @map("collection_id") @db.Uuid
+  playerName        String   @map("player_name") @db.VarChar(100)
+  team              String   @db.VarChar(50)
+  season            Int
+  collectionName    String   @map("collection_name") @db.VarChar(100)
+  acquisitionSource String   @map("acquisition_source") @db.VarChar(20) // 'purchased' | 'pack_opening'
+  purchasePrice     Decimal? @map("purchase_price") @db.Decimal(10, 2)
+  packCost          Decimal? @map("pack_cost") @db.Decimal(10, 2)
+  currency          String   @default("EUR") @db.VarChar(3)
+  sequenceNumber    Int?     @map("sequence_number")
+  imageUrl          String?  @map("image_url")
+  thumbnailUrl      String?  @map("thumbnail_url")
+  optimizedUrl      String?  @map("optimized_url")
+  createdAt         DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt         DateTime @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  user         User           @relation(fields: [userId], references: [id], onDelete: Cascade)
+  collection   Collection     @relation(fields: [collectionId], references: [id], onDelete: Restrict)
+  priceHistory PriceHistory[]
+
+  @@unique([userId, collectionId, sequenceNumber])
+  @@index([userId, createdAt(sort: Desc)], map: "idx_cards_user_created")
+  @@index([collectionId], map: "idx_cards_collection_id")
+  @@index([userId, collectionId], map: "idx_cards_user_collection")
+  @@index([userId, playerName], map: "idx_cards_player_name")
+  @@index([userId, team], map: "idx_cards_team")
+  @@index([userId, season], map: "idx_cards_season")
+  @@index([userId, collectionName], map: "idx_cards_collection_name")
+  @@index([collectionId, sequenceNumber], map: "idx_cards_sequence")
+  @@index([playerName(ops: raw("gin_trgm_ops"))], type: Gin, map: "idx_cards_player_name_trgm")
+  @@index([team(ops: raw("gin_trgm_ops"))], type: Gin, map: "idx_cards_team_trgm")
+  @@map("cards")
+}
+
+model PriceHistory {
+  id          String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  cardId      String   @map("card_id") @db.Uuid
+  amount      Decimal  @db.Decimal(10, 2)
+  currency    String   @db.VarChar(3)
+  source      String   @db.VarChar(20) // 'ebay' | 'wallapop' | 'vinted' | 'mock'
+  listingType String   @map("listing_type") @db.VarChar(20) // 'sale' | 'listing'
+  listingUrl  String?  @map("listing_url")
+  recordedAt  DateTime @default(now()) @map("recorded_at") @db.Timestamptz(6)
+
+  card Card @relation(fields: [cardId], references: [id], onDelete: Cascade)
+
+  @@index([cardId, recordedAt(sort: Desc)], map: "idx_price_history_card_date")
+  @@index([recordedAt], map: "idx_price_history_recorded_at")
+  @@map("price_history")
+}
+
+model WishlistItem {
+  id             String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  userId         String   @map("user_id") @db.Uuid
+  collectionId   String   @map("collection_id") @db.Uuid
+  sequenceNumber Int      @map("sequence_number")
+  priority       String   @default("medium") @db.VarChar(10) // 'low' | 'medium' | 'high'
+  status         String   @default("wanted") @db.VarChar(10) // 'wanted' (deseado) | 'needed' (necesitado)
+  createdAt      DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  user       User       @relation(fields: [userId], references: [id], onDelete: Cascade)
+  collection Collection @relation(fields: [collectionId], references: [id], onDelete: Restrict)
+
+  @@unique([userId, collectionId, sequenceNumber])
+  @@index([userId, priority], map: "idx_wishlist_user_priority")
+  @@index([collectionId, sequenceNumber], map: "idx_wishlist_collection")
+  @@map("wishlist_items")
+}
+
+model FailedLoginAttempt {
+  id          String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  email       String   @db.VarChar(255)
+  attemptedAt DateTime @default(now()) @map("attempted_at") @db.Timestamptz(6)
+  ipAddress   String?  @map("ip_address") @db.VarChar(45)
+
+  @@index([email, attemptedAt], map: "idx_failed_attempts_email")
+  @@map("failed_login_attempts")
+}
