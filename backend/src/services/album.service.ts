@@ -1,7 +1,7 @@
 import { ValidationError } from '../lib/errors';
 import { prisma } from '../lib/prisma';
 import { toCard, type Card } from './card.service';
-import { getCollectionOrThrow, summarize, type CollectionSummary } from './collection.service';
+import { getCollectionSummary, type CollectionSummary } from './collection.service';
 
 export const CARDS_PER_PAGE = 9;
 
@@ -29,13 +29,11 @@ export function pageRange(page: number, totalCards: number) {
   return { startSequence, endSequence: Math.min(startSequence + CARDS_PER_PAGE - 1, totalCards) };
 }
 
-export async function getCollectionInfo(
+export function getCollectionInfo(
   userId: string,
   collectionId: string,
 ): Promise<CollectionSummary> {
-  const collection = await getCollectionOrThrow(collectionId);
-  const ownedCards = await prisma.card.count({ where: { userId, collectionId } });
-  return summarize(collection, ownedCards);
+  return getCollectionSummary(userId, collectionId);
 }
 
 export async function getAlbumPage(

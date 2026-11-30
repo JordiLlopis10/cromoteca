@@ -1,11 +1,15 @@
-import { Box, Typography } from '@mui/material';
+import { Box } from '@mui/material';
 import type { Card } from '@/types';
+import { CardFace } from './CardFace';
 
 interface CardThumbnailProps {
-  card: Pick<Card, 'thumbnailUrl' | 'playerName' | 'sequenceNumber'>;
+  card: Pick<Card, 'thumbnailUrl' | 'playerName' | 'team' | 'sequenceNumber'>;
 }
 
-/** Miniatura cuadrada de 300x300 (Req 10.5), o una lámina neutra si no hay imagen. */
+/**
+ * Miniatura cuadrada de 300x300 (Req 10.5). Si el cromo no tiene foto propia se muestra
+ * la foto de referencia del jugador con los colores de su equipo.
+ */
 export function CardThumbnail({ card }: CardThumbnailProps) {
   if (card.thumbnailUrl) {
     return (
@@ -19,21 +23,11 @@ export function CardThumbnail({ card }: CardThumbnailProps) {
     );
   }
   return (
-    <Box
-      role="img"
-      aria-label={`${card.playerName}, sin imagen`}
-      sx={{
-        width: '100%',
-        aspectRatio: '1',
-        display: 'flex',
-        alignItems: 'center',
-        justifyContent: 'center',
-        backgroundColor: 'background.default',
-      }}
-    >
-      <Typography variant="h1" component="span" color="text.disabled">
-        {card.sequenceNumber ?? card.playerName.charAt(0)}
-      </Typography>
-    </Box>
+    <CardFace
+      playerName={card.playerName}
+      team={card.team}
+      sequenceNumber={card.sequenceNumber}
+      shape="square"
+    />
   );
 }

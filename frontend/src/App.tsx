@@ -10,6 +10,7 @@ const OAuthCallbackPage = lazy(() => import('@/features/auth/OAuthCallbackPage')
 const DashboardPage = lazy(() => import('@/features/dashboard/DashboardPage'));
 const CardManagementPage = lazy(() => import('@/features/cards/CardManagementPage'));
 const SearchPage = lazy(() => import('@/features/search/SearchPage'));
+const AlbumShelfPage = lazy(() => import('@/features/album/AlbumShelfPage'));
 const AlbumViewerPage = lazy(() => import('@/features/album/AlbumViewerPage'));
 const WishlistPage = lazy(() => import('@/features/wishlist/WishlistPage'));
 const StatisticsPage = lazy(() => import('@/features/statistics/StatisticsPage'));
@@ -27,7 +28,8 @@ export function App() {
             <Route path="/dashboard" element={<DashboardPage />} />
             <Route path="/cards" element={<CardManagementPage />} />
             <Route path="/search" element={<SearchPage />} />
-            <Route path="/album" element={<AlbumViewerPage />} />
+            <Route path="/album" element={<AlbumShelfPage />} />
+            <Route path="/album/:collectionId" element={<AlbumViewerPage />} />
             <Route path="/wishlist" element={<WishlistPage />} />
             <Route path="/statistics" element={<StatisticsPage />} />
             <Route path="/export" element={<ExportPage />} />

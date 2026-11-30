@@ -1,6 +1,7 @@
 import { Prisma, type Collection } from '../generated/prisma/client';
 import { DuplicateError, NotFoundError, ValidationError } from '../lib/errors';
 import { prisma } from '../lib/prisma';
+import { deleteImage, uploadCoverImage } from './image.service';
 
 const isUniqueViolation = (error: unknown) =>
   error instanceof Prisma.PrismaClientKnownRequestError && error.code === 'P2002';
@@ -12,6 +13,14 @@ export interface CollectionInput {
   totalSequenceNumbers?: number;
 }
 
+/** Jugador que se muestra en la portada generada de un álbum sin portada propia. */
+export interface FeaturedPlayer {
+  playerName: string;
+  team: string;
+  /** Foto del cromo del usuario, si la subió. */
+  imageUrl: string | null;
+}
+
 export interface CollectionSummary {
   id: string;
   name: string;
@@ -20,7 +29,13 @@ export interface CollectionSummary {
   totalCards: number;
   ownedCards: number;
   completionPercentage: number;
+  coverUrl: string | null;
+  coverThumbnailUrl: string | null;
+  featuredPlayers: FeaturedPlayer[];
 }
+
+/** Jugadores por álbum para componer la portada generada. */
+export const FEATURED_PLAYERS_PER_COLLECTION = 3;
 
 /** (poseídos / total) × 100 con 1 decimal (Req 15.5, 15.6). */
 export function calculateCompletion(ownedCards: number, totalCards: number): number {
@@ -118,7 +133,11 @@ export async function getCollectionOrThrow(collectionId: string): Promise<Collec
   return collection;
 }
 
-export function summarize(collection: Collection, ownedCards: number): CollectionSummary {
+export function summarize(
+  collection: Collection,
+  ownedCards: number,
+  featuredPlayers: FeaturedPlayer[] = [],
+): CollectionSummary {
   return {
     id: collection.id,
     name: collection.name,
@@ -127,16 +146,112 @@ export function summarize(collection: Collection, ownedCards: number): Collectio
     totalCards: collection.totalSequenceNumbers,
     ownedCards,
     completionPercentage: calculateCompletion(ownedCards, collection.totalSequenceNumbers),
+    coverUrl: collection.coverImageUrl,
+    coverThumbnailUrl: collection.coverThumbnailUrl,
+    featuredPlayers,
   };
 }
 
+interface FeaturedRow {
+  collection_id: string;
+  player_name: string;
+  team: string;
+  image_url: string | null;
+}
+
+/**
+ * Hasta 3 jugadores distintos por colección, de los números más bajos que tenga el
+ * usuario. Si hay varios cromos del mismo jugador se prefiere el que tiene foto.
+ */
+async function featuredPlayersByCollection(
+  userId: string,
+  collectionId?: string,
+): Promise<Map<string, FeaturedPlayer[]>> {
+  const onlyCollection = collectionId
+    ? Prisma.sql`AND collection_id = ${collectionId}::uuid`
+    : Prisma.empty;
+  const rows = await prisma.$queryRaw<FeaturedRow[]>`
+    WITH players AS (
+      SELECT DISTINCT ON (collection_id, player_name)
+        collection_id, player_name, team,
+        COALESCE(preview_url, thumbnail_url) AS image_url,
+        sequence_number
+      FROM cards
+      WHERE user_id = ${userId}::uuid ${onlyCollection}
+      ORDER BY collection_id, player_name,
+        COALESCE(preview_url, thumbnail_url) IS NULL, sequence_number NULLS LAST
+    ), ranked AS (
+      SELECT *, row_number() OVER (
+        PARTITION BY collection_id ORDER BY sequence_number NULLS LAST, player_name
+      ) AS position
+      FROM players
+    )
+    SELECT collection_id, player_name, team, image_url
+    FROM ranked
+    WHERE position <= ${FEATURED_PLAYERS_PER_COLLECTION}
+    ORDER BY collection_id, position`;
+
+  const byCollection = new Map<string, FeaturedPlayer[]>();
+  for (const row of rows) {
+    const list = byCollection.get(row.collection_id) ?? [];
+    list.push({ playerName: row.player_name, team: row.team, imageUrl: row.image_url });
+    byCollection.set(row.collection_id, list);
+  }
+  return byCollection;
+}
+
 export async function listCollections(userId: string): Promise<CollectionSummary[]> {
-  const [collections, counts] = await Promise.all([
+  const [collections, counts, featured] = await Promise.all([
     prisma.collection.findMany({ orderBy: [{ season: 'desc' }, { name: 'asc' }] }),
     prisma.card.groupBy({ by: ['collectionId'], where: { userId }, _count: { _all: true } }),
+    featuredPlayersByCollection(userId),
   ]);
   const ownedByCollection = new Map(counts.map((row) => [row.collectionId, row._count._all]));
   return collections.map((collection) =>
-    summarize(collection, ownedByCollection.get(collection.id) ?? 0),
+    summarize(
+      collection,
+      ownedByCollection.get(collection.id) ?? 0,
+      featured.get(collection.id) ?? [],
+    ),
   );
+}
+
+export async function getCollectionSummary(
+  userId: string,
+  collectionId: string,
+): Promise<CollectionSummary> {
+  const collection = await getCollectionOrThrow(collectionId);
+  const [ownedCards, featured] = await Promise.all([
+    prisma.card.count({ where: { userId, collectionId } }),
+    featuredPlayersByCollection(userId, collectionId),
+  ]);
+  return summarize(collection, ownedCards, featured.get(collectionId) ?? []);
+}
+
+/**
+ * La portada es del catálogo común, como el resto de datos de la colección: cualquier
+ * usuario puede cambiarla y la ven todos.
+ */
+export async function setCollectionCover(collectionId: string, image: Buffer): Promise<void> {
+  const current = await getCollectionOrThrow(collectionId);
+  const urls = await uploadCoverImage(image, collectionId);
+  try {
+    await prisma.collection.update({
+      where: { id: collectionId },
+      data: { coverImageUrl: urls.cover, coverThumbnailUrl: urls.thumbnail },
+    });
+  } catch (error) {
+    await deleteImage([urls.cover, urls.thumbnail]);
+    throw error;
+  }
+  await deleteImage([current.coverImageUrl, current.coverThumbnailUrl]);
+}
+
+export async function removeCollectionCover(collectionId: string): Promise<void> {
+  const current = await getCollectionOrThrow(collectionId);
+  await prisma.collection.update({
+    where: { id: collectionId },
+    data: { coverImageUrl: null, coverThumbnailUrl: null },
+  });
+  await deleteImage([current.coverImageUrl, current.coverThumbnailUrl]);
 }

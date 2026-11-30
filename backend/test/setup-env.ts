@@ -7,6 +7,8 @@ process.env.REDIS_URL = 'memory://';
 process.env.STORAGE_DRIVER = 'local';
 process.env.LOCAL_STORAGE_DIR = path.join(os.tmpdir(), 'cromoteca-test-uploads');
 process.env.PRICE_PROVIDER_MOCK = 'true';
+// Los tests no salen a internet: el proveedor de fotos se sustituye donde haga falta.
+process.env.PLAYER_PHOTO_PROVIDER = 'none';
 process.env.DB_RETRY_DELAY_MS = '5';
 process.env.DB_WRITE_TIMEOUT_MS = '5000';
 process.env.FRONTEND_URL = 'http://frontend.test';

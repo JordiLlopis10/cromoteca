@@ -8,6 +8,7 @@ interface EmptyCardSlotProps {
   onSelect: (slot: AlbumSlot) => void;
 }
 
+/** Hueco del álbum con la forma de un cromo, a la espera de pegarlo. */
 export function EmptyCardSlot({ slot, onSelect }: EmptyCardSlotProps) {
   const wish = slot.wishlistEntry;
   const description = wish
@@ -23,17 +24,20 @@ export function EmptyCardSlot({ slot, onSelect }: EmptyCardSlotProps) {
       sx={{
         position: 'relative',
         width: '100%',
-        aspectRatio: '1',
+        aspectRatio: '5 / 7',
         display: 'flex',
         flexDirection: 'column',
         alignItems: 'center',
         justifyContent: 'center',
         borderRadius: 1.5,
         border: '2px dashed',
-        borderColor: wish ? 'secondary.dark' : '#CFC4A9',
-        backgroundColor: wish ? 'rgba(224, 161, 0, 0.1)' : 'rgba(120, 100, 60, 0.05)',
+        borderColor: wish ? 'secondary.dark' : '#C9BC9C',
+        backgroundColor: wish ? 'rgba(224, 161, 0, 0.12)' : 'rgba(120, 100, 60, 0.06)',
+        // Hueco ligeramente hundido en el papel.
+        boxShadow: 'inset 0 2px 6px rgba(90, 70, 30, 0.12)',
         transition: 'background-color 100ms ease, border-color 100ms ease',
-        '&:hover': { backgroundColor: 'rgba(120, 100, 60, 0.12)' },
+        '&:hover': { backgroundColor: 'rgba(120, 100, 60, 0.13)', borderColor: '#A8976F' },
+        '&.Mui-focusVisible': { outline: '3px solid', outlineColor: 'secondary.main' },
       }}
     >
       <Typography
@@ -41,8 +45,10 @@ export function EmptyCardSlot({ slot, onSelect }: EmptyCardSlotProps) {
         sx={{
           fontFamily: '"Barlow Condensed", sans-serif',
           fontWeight: 600,
-          fontSize: { xs: '1.75rem', sm: '2.5rem' },
-          color: '#A69A7E',
+          fontSize: { xs: '1.75rem', sm: '2.25rem' },
+          lineHeight: 1,
+          // Más de 4,5:1 sobre el papel del álbum, también en las ranuras marcadas (WCAG AA).
+          color: '#6E6145',
         }}
       >
         {slot.sequenceNumber}

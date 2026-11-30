@@ -30,7 +30,7 @@ afterAll(async () => {
 
 describe('especificación OpenAPI', () => {
   it('documenta todos los endpoints', () => {
-    expect(operations).toHaveLength(29);
+    expect(operations).toHaveLength(32);
   });
 
   it.each(operations)('%s %s existe en la API', async (method, route) => {

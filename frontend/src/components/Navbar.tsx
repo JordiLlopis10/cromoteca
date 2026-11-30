@@ -22,11 +22,11 @@ import { clearCredentials } from '@/features/auth/authSlice';
 import { Logo } from './Logo';
 
 const LINKS = [
-  { to: '/dashboard', label: 'Dashboard' },
+  { to: '/dashboard', label: 'Inicio' },
   { to: '/cards', label: 'Cromos' },
   { to: '/search', label: 'Buscar' },
-  { to: '/album', label: 'Álbum' },
-  { to: '/wishlist', label: 'Wishlist' },
+  { to: '/album', label: 'Álbumes' },
+  { to: '/wishlist', label: 'Deseos' },
   { to: '/statistics', label: 'Estadísticas' },
   { to: '/export', label: 'Exportar' },
 ];

@@ -18,6 +18,7 @@ tags:
   - name: Lista de deseos
   - name: Estadísticas
   - name: Exportación
+  - name: Jugadores
   - name: Sistema
 
 security:
@@ -353,6 +354,78 @@ paths:
         '400': { $ref: '#/components/responses/Error' }
         '401': { $ref: '#/components/responses/Error' }
         '409': { $ref: '#/components/responses/Error' }
+
+  /collections/{id}/cover:
+    parameters:
+      - { $ref: '#/components/parameters/Id' }
+    put:
+      tags: [Colecciones]
+      summary: Sube o sustituye la portada del álbum
+      description: >
+        La portada pertenece al catálogo común: la ven todos los usuarios. Se guarda una
+        versión de 1200 px como máximo y una miniatura de 480x640, ambas en WEBP.
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema:
+              type: object
+              required: [image]
+              properties:
+                image: { type: string, format: binary }
+      responses:
+        '200':
+          description: Portada actualizada
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/CollectionResponse' }
+        '400': { $ref: '#/components/responses/Error' }
+        '401': { $ref: '#/components/responses/Error' }
+        '404': { $ref: '#/components/responses/Error' }
+        '504': { $ref: '#/components/responses/Error' }
+    delete:
+      tags: [Colecciones]
+      summary: Quita la portada del álbum
+      responses:
+        '200':
+          description: Portada eliminada; el álbum vuelve a la portada generada
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/CollectionResponse' }
+        '401': { $ref: '#/components/responses/Error' }
+        '404': { $ref: '#/components/responses/Error' }
+
+  /players/photo:
+    get:
+      tags: [Jugadores]
+      summary: Foto de referencia de un jugador
+      description: >
+        Busca la foto en Wikipedia (solo imágenes con licencia libre de Wikimedia Commons),
+        la guarda y la sirve desde el almacenamiento propio. Incluye autor y licencia para
+        citarla. Las búsquedas sin resultado se recuerdan una semana.
+      parameters:
+        - in: query
+          name: name
+          required: true
+          schema: { type: string, maxLength: 100 }
+        - in: query
+          name: team
+          required: false
+          description: Pista para distinguir jugadores con el mismo nombre
+          schema: { type: string, maxLength: 50 }
+      responses:
+        '200':
+          description: Foto encontrada, o `photo` nulo si no hay ninguna
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  photo:
+                    nullable: true
+                    allOf: [{ $ref: '#/components/schemas/PlayerPhoto' }]
+        '400': { $ref: '#/components/responses/Error' }
+        '401': { $ref: '#/components/responses/Error' }
 
   /search/cards:
     post:
@@ -853,6 +926,10 @@ components:
         imageUrl: { type: string, nullable: true }
         thumbnailUrl: { type: string, nullable: true }
         optimizedUrl: { type: string, nullable: true }
+        previewUrl:
+          type: string
+          nullable: true
+          description: Versión vertical para el álbum, 400x560 como máximo y sin recortar
         sequenceNumber: { type: integer, nullable: true }
         createdAt: { type: string, format: date-time }
         updatedAt: { type: string, format: date-time }
@@ -873,6 +950,34 @@ components:
         totalCards: { type: integer }
         ownedCards: { type: integer }
         completionPercentage: { type: number, description: Con 1 decimal }
+        coverUrl: { type: string, nullable: true }
+        coverThumbnailUrl: { type: string, nullable: true }
+        featuredPlayers:
+          type: array
+          description: Hasta 3 jugadores del usuario en esta colección, para la portada generada
+          items:
+            type: object
+            properties:
+              playerName: { type: string }
+              team: { type: string }
+              imageUrl: { type: string, nullable: true, description: Foto del cromo, si la hay }
+
+    CollectionResponse:
+      type: object
+      properties:
+        success: { type: boolean }
+        collection: { $ref: '#/components/schemas/CollectionSummary' }
+
+    PlayerPhoto:
+      type: object
+      properties:
+        playerName: { type: string }
+        url: { type: string }
+        source: { type: string, enum: [wikipedia] }
+        sourceUrl: { type: string, nullable: true }
+        author: { type: string, nullable: true }
+        license: { type: string, nullable: true }
+        licenseUrl: { type: string, nullable: true }
 
     PriceData:
       type: object

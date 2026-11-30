@@ -6,6 +6,7 @@ import { execSync, spawn } from 'node:child_process';
 import fs from 'node:fs';
 import net from 'node:net';
 import path from 'node:path';
+import type EmbeddedPostgres from 'embedded-postgres' with { 'resolution-mode': 'import' };
 
 const LOCAL_DIR = path.resolve('.local');
 const PG_DATA_DIR = path.join(LOCAL_DIR, 'pgdata');
@@ -24,6 +25,29 @@ function isPortOpen(port: number): Promise<boolean> {
   });
 }
 
+/** Las bases creadas antes de forzar UTF-8 no admiten todos los nombres de jugadores. */
+async function warnIfNotUtf8(postgres: EmbeddedPostgres): Promise<void> {
+  const client = postgres.getPgClient('postgres');
+  try {
+    await client.connect();
+    const { rows } = await client.query<{ encoding: string }>(
+      'SELECT pg_encoding_to_char(encoding) AS encoding FROM pg_database WHERE datname = $1',
+      [DATABASE],
+    );
+    const encoding = rows[0]?.encoding;
+    if (encoding && encoding !== 'UTF8') {
+      console.warn(
+        `\n⚠ La base de datos local usa ${encoding} y no admite nombres como «Modrić».` +
+          '\n  Para recrearla en UTF-8 con los datos de demostración, detén la aplicación y borra backend/.local.\n',
+      );
+    }
+  } catch {
+    // Es solo un aviso: si no se puede comprobar, se sigue arrancando.
+  } finally {
+    await client.end().catch(() => undefined);
+  }
+}
+
 async function main(): Promise<void> {
   const { default: EmbeddedPostgres } = await import('embedded-postgres');
   const firstRun = !fs.existsSync(path.join(PG_DATA_DIR, 'PG_VERSION'));
@@ -34,6 +58,8 @@ async function main(): Promise<void> {
     password: PG_CREDENTIAL,
     port: PG_PORT,
     persistent: true,
+    // Sin esto, en Windows la base hereda WIN1252 y rechaza nombres como «Modrić».
+    initdbFlags: ['--encoding=UTF8'],
     onLog: () => undefined,
     onError: (message) => console.error('[postgres]', message),
   });
@@ -49,6 +75,8 @@ async function main(): Promise<void> {
   }
   if (firstRun) {
     await postgres.createDatabase(DATABASE);
+  } else {
+    await warnIfNotUtf8(postgres);
   }
 
   const environment: NodeJS.ProcessEnv = {

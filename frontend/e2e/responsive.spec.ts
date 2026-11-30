@@ -56,19 +56,33 @@ for (const { name, width, height, columns } of VIEWPORTS) {
       }
     });
 
-    test('el álbum muestra 3 columnas', async ({ page }) => {
+    test('cada página del álbum muestra 3 columnas', async ({ page }) => {
       await page.goto('/album');
-      await page.locator('.album-slot').first().waitFor();
+      await page.locator('.album-cover a').first().click();
+      const albumPage = page.locator('.album-page').first();
+      await albumPage.locator('.album-slot').first().waitFor();
 
-      const firstRowTop = await page
+      const firstRowTop = await albumPage
         .locator('.album-slot')
         .first()
         .evaluate((element) => element.getBoundingClientRect().top);
-      const tops = await page
+      const tops = await albumPage
         .locator('.album-slot')
         .evaluateAll((elements) => elements.map((el) => el.getBoundingClientRect().top));
 
       expect(tops.filter((top) => Math.abs(top - firstRowTop) < 2)).toHaveLength(3);
+    });
+
+    test('el álbum abierto no se desborda en horizontal', async ({ page }) => {
+      await page.goto('/album');
+      await page.locator('.album-cover a').first().click();
+      await page.locator('.album-slot').first().waitFor();
+      await page.waitForLoadState('networkidle');
+
+      const overflow = await page.evaluate(
+        () => document.documentElement.scrollWidth - document.documentElement.clientWidth,
+      );
+      expect(overflow).toBeLessThanOrEqual(0);
     });
   });
 }

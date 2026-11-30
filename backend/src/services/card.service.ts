@@ -24,6 +24,7 @@ import {
   getCollectionOrThrow,
 } from './collection.service';
 import { deleteImage, uploadImage, validateImage, type ImageUrls } from './image.service';
+import { prefetchPlayerPhoto } from './player-photo.service';
 import { invalidatePriceCache } from './price/priceCache';
 
 const PERSISTENCE_RETRIES = 3;
@@ -43,6 +44,7 @@ export interface Card {
   imageUrl: string | null;
   thumbnailUrl: string | null;
   optimizedUrl: string | null;
+  previewUrl: string | null;
   sequenceNumber: number | null;
   createdAt: string;
   updatedAt: string;
@@ -73,6 +75,7 @@ export function toCard(row: CardRow): Card {
     imageUrl: row.imageUrl,
     thumbnailUrl: row.thumbnailUrl,
     optimizedUrl: row.optimizedUrl,
+    previewUrl: row.previewUrl,
     sequenceNumber: row.sequenceNumber,
     createdAt: row.createdAt.toISOString(),
     updatedAt: row.updatedAt.toISOString(),
@@ -207,20 +210,29 @@ export async function createCard(userId: string, rawInput: unknown, image?: Buff
           imageUrl: urls?.original ?? null,
           thumbnailUrl: urls?.thumbnail ?? null,
           optimizedUrl: urls?.optimized ?? null,
+          previewUrl: urls?.preview ?? null,
         },
       });
       // Un cromo adquirido deja de estar en la lista de deseos (Req 12.3).
       await removeFromWishlist(tx, userId, collection.id, input.sequenceNumber);
       return created;
     });
+    prefetchPlayerPhoto(row.playerName, row.team);
     return toCard(row);
   } catch (error) {
     if (urls) {
-      await deleteImage([urls.original, urls.thumbnail, urls.optimized]);
+      await deleteImage(Object.values(urls));
     }
     throw error;
   }
 }
+
+const imageUrlsOf = (row: CardRow) => [
+  row.imageUrl,
+  row.thumbnailUrl,
+  row.optimizedUrl,
+  row.previewUrl,
+];
 
 async function getOwnedCardRow(cardId: string, userId: string): Promise<CardRow> {
   const row = await prisma.card.findUnique({ where: { id: cardId } });
@@ -301,6 +313,9 @@ export async function updateCard(
 
   // Los precios guardados se buscaron con los datos anteriores del cromo.
   await invalidatePriceCache(cardId);
+  if (row.playerName !== current.playerName) {
+    prefetchPlayerPhoto(row.playerName, row.team);
+  }
   return toCard(row);
 }
 
@@ -319,18 +334,19 @@ export async function replaceCardImage(
         imageUrl: urls.original,
         thumbnailUrl: urls.thumbnail,
         optimizedUrl: urls.optimized,
+        previewUrl: urls.preview,
       },
     }),
   );
 
-  await deleteImage([current.imageUrl, current.thumbnailUrl, current.optimizedUrl]);
+  await deleteImage(imageUrlsOf(current));
   return toCard(row);
 }
 
 export async function deleteCard(cardId: string, userId: string): Promise<void> {
   const current = await getOwnedCardRow(cardId, userId);
   await persist((tx) => tx.card.delete({ where: { id: cardId } }));
-  await deleteImage([current.imageUrl, current.thumbnailUrl, current.optimizedUrl]);
+  await deleteImage(imageUrlsOf(current));
   await invalidatePriceCache(cardId);
 }
 

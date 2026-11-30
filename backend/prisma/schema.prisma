@@ -49,6 +49,9 @@ model Collection {
   publisher            String   @db.VarChar(50)
   season               Int
   totalSequenceNumbers Int      @map("total_sequence_numbers")
+  // Portada del álbum: común a todos, como el resto del catálogo.
+  coverImageUrl        String?  @map("cover_image_url")
+  coverThumbnailUrl    String?  @map("cover_thumbnail_url")
   createdAt            DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
 
   cards    Card[]
@@ -76,6 +79,8 @@ model Card {
   imageUrl          String?  @map("image_url")
   thumbnailUrl      String?  @map("thumbnail_url")
   optimizedUrl      String?  @map("optimized_url")
+  // Vista vertical para el álbum (400x560 como máximo, sin recortar).
+  previewUrl        String?  @map("preview_url")
   createdAt         DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
   updatedAt         DateTime @updatedAt @map("updated_at") @db.Timestamptz(6)
 
@@ -130,6 +135,24 @@ model WishlistItem {
   @@index([userId, priority], map: "idx_wishlist_user_priority")
   @@index([collectionId, sequenceNumber], map: "idx_wishlist_collection")
   @@map("wishlist_items")
+}
+
+/// Foto de referencia de un jugador (Wikipedia/Wikimedia Commons), guardada en nuestro almacenamiento.
+/// También se recuerdan las búsquedas sin resultado para no repetirlas en cada visita.
+model PlayerPhoto {
+  id         String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  nameKey    String   @unique @map("name_key") @db.VarChar(100) // nombre normalizado
+  playerName String   @map("player_name") @db.VarChar(100)
+  status     String   @db.VarChar(10) // 'found' | 'not_found'
+  imageUrl   String?  @map("image_url")
+  source     String?  @db.VarChar(20) // 'wikipedia'
+  sourceUrl  String?  @map("source_url")
+  author     String?  @db.VarChar(200)
+  license    String?  @db.VarChar(50)
+  licenseUrl String?  @map("license_url")
+  fetchedAt  DateTime @default(now()) @map("fetched_at") @db.Timestamptz(6)
+
+  @@map("player_photos")
 }
 
 model FailedLoginAttempt {

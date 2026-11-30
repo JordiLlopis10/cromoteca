@@ -64,7 +64,7 @@ describe('DashboardPage', () => {
       'href',
       '/cards?new=1',
     );
-    expect(screen.getByRole('link', { name: 'Ver álbum' })).toHaveAttribute('href', '/album');
+    expect(screen.getByRole('link', { name: 'Mis álbumes' })).toHaveAttribute('href', '/album');
     expect(screen.getByRole('link', { name: 'Buscar' })).toHaveAttribute('href', '/search');
     await screen.findByText('42');
   });

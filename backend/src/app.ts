@@ -21,6 +21,7 @@ import { authRouter } from './routes/auth.routes';
 import { cardRouter } from './routes/card.routes';
 import { collectionRouter } from './routes/collection.routes';
 import { exportRouter } from './routes/export.routes';
+import { playerRouter } from './routes/player.routes';
 import { priceRouter } from './routes/price.routes';
 import { searchRouter } from './routes/search.routes';
 import { statisticsRouter } from './routes/statistics.routes';
@@ -48,6 +49,7 @@ function apiRouter(): Router {
   router.use('/wishlist', requireAuth, wishlistRouter);
   router.use('/statistics', requireAuth, statisticsRouter);
   router.use('/export', requireAuth, exportRouter);
+  router.use('/players', requireAuth, playerRouter);
 
   return router;
 }

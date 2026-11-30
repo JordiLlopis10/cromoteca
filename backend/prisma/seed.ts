@@ -1,16 +1,16 @@
 /**
  * Datos de desarrollo: 3 usuarios, 200 cromos en 5 colecciones y lista de deseos.
  * Es repetible: borra y recrea los usuarios de demostración.
+ *
+ * Cada colección tiene su lista de cromos (número → jugador), igual para todos los
+ * usuarios, como en un álbum real. Los cromos no llevan foto propia: la interfaz muestra
+ * la foto de referencia del jugador.
  */
-import { randomUUID } from 'node:crypto';
-import sharp from 'sharp';
-import { env, isProduction } from '../src/config/env';
+import { isProduction } from '../src/config/env';
 import { logger } from '../src/lib/logger';
 import { prisma } from '../src/lib/prisma';
 import { redis } from '../src/lib/redis';
 import { hashPassword } from '../src/services/auth.service';
-import { uploadImage } from '../src/services/image.service';
-import { storage } from '../src/storage';
 
 const PASSWORD = 'Password123!';
 
@@ -25,41 +25,162 @@ const USERS: DemoUser[] = [
   { email: 'carla@cromoteca.dev', cards: 20 },
 ];
 
-const COLLECTIONS = [
-  { name: 'Panini LaLiga', publisher: 'Panini', season: 2024, total: 90 },
-  { name: 'Panini Premier League', publisher: 'Panini', season: 2024, total: 72 },
-  { name: 'Topps Chrome UEFA', publisher: 'Topps', season: 2024, total: 54 },
-  { name: 'Panini Mundial', publisher: 'Panini', season: 2022, total: 63 },
-  { name: 'Topps Match Attax', publisher: 'Topps', season: 2023, total: 45 },
+type Player = [player: string, team: string];
+
+/** Plantillas por equipo: se convierten en la lista de cromos de cada colección. */
+const squad = (team: string, players: string[]): Player[] =>
+  players.map((player) => [player, team]);
+
+const LALIGA: Player[] = [
+  ...squad('Barcelona', [
+    'Marc-André ter Stegen',
+    'Pau Cubarsí',
+    'Ronald Araujo',
+    'Jules Koundé',
+    'Alejandro Balde',
+    'Frenkie de Jong',
+    'Pedri',
+    'Gavi',
+    'Dani Olmo',
+    'Raphinha',
+    'Lamine Yamal',
+    'Robert Lewandowski',
+  ]),
+  ...squad('Real Madrid', [
+    'Thibaut Courtois',
+    'Dani Carvajal',
+    'Antonio Rüdiger',
+    'Éder Militão',
+    'Federico Valverde',
+    'Aurélien Tchouaméni',
+    'Jude Bellingham',
+    'Luka Modrić',
+    'Arda Güler',
+    'Rodrygo',
+    'Vinícius Júnior',
+    'Kylian Mbappé',
+  ]),
+  ...squad('Atlético de Madrid', [
+    'Jan Oblak',
+    'José María Giménez',
+    'Koke',
+    'Rodrigo De Paul',
+    'Conor Gallagher',
+    'Antoine Griezmann',
+    'Julián Álvarez',
+    'Alexander Sørloth',
+  ]),
+  ...squad('Athletic Club', ['Unai Simón', 'Oihan Sancet', 'Iñaki Williams', 'Nico Williams']),
+  ...squad('Real Sociedad', ['Martín Zubimendi', 'Takefusa Kubo', 'Mikel Oyarzabal']),
+  ...squad('Real Betis', ['Isco', 'Giovani Lo Celso']),
+  ...squad('Villarreal', ['Dani Parejo', 'Ayoze Pérez']),
+  ...squad('Valencia', ['Giorgi Mamardashvili', 'Hugo Duro']),
 ];
 
-const PLAYERS: Array<[player: string, team: string, primary: string, secondary: string]> = [
-  ['Lamine Yamal', 'Barcelona', '#A50044', '#004D98'],
-  ['Pedri', 'Barcelona', '#A50044', '#004D98'],
-  ['Robert Lewandowski', 'Barcelona', '#A50044', '#004D98'],
-  ['Kylian Mbappé', 'Real Madrid', '#1B1F3B', '#C9A227'],
-  ['Vinícius Júnior', 'Real Madrid', '#1B1F3B', '#C9A227'],
-  ['Jude Bellingham', 'Real Madrid', '#1B1F3B', '#C9A227'],
-  ['Antoine Griezmann', 'Atlético de Madrid', '#CB3524', '#272E61'],
-  ['Julián Álvarez', 'Atlético de Madrid', '#CB3524', '#272E61'],
-  ['Nico Williams', 'Athletic Club', '#EE2523', '#111111'],
-  ['Mikel Oyarzabal', 'Real Sociedad', '#0067B1', '#E8E8E8'],
-  ['Isco', 'Real Betis', '#0BB363', '#E8E8E8'],
-  ['Erling Haaland', 'Manchester City', '#6CABDD', '#1C2C5B'],
-  ['Phil Foden', 'Manchester City', '#6CABDD', '#1C2C5B'],
-  ['Mohamed Salah', 'Liverpool', '#C8102E', '#00B2A9'],
-  ['Virgil van Dijk', 'Liverpool', '#C8102E', '#00B2A9'],
-  ['Bukayo Saka', 'Arsenal', '#EF0107', '#063672'],
-  ['Declan Rice', 'Arsenal', '#EF0107', '#063672'],
-  ['Cole Palmer', 'Chelsea', '#034694', '#DBA111'],
-  ['Bruno Fernandes', 'Manchester United', '#DA291C', '#FBE122'],
-  ['Harry Kane', 'Bayern Múnich', '#DC052D', '#0066B2'],
-  ['Jamal Musiala', 'Bayern Múnich', '#DC052D', '#0066B2'],
-  ['Lautaro Martínez', 'Inter de Milán', '#0068A8', '#111111'],
-  ['Ousmane Dembélé', 'PSG', '#004170', '#DA291C'],
-  ['Lionel Messi', 'Inter Miami', '#F7B5CD', '#231F20'],
-  ['Cristiano Ronaldo', 'Al Nassr', '#FFD500', '#00428C'],
+const PREMIER: Player[] = [
+  ...squad('Manchester City', [
+    'Ederson',
+    'Rúben Dias',
+    'Rodri',
+    'Kevin De Bruyne',
+    'Bernardo Silva',
+    'Phil Foden',
+    'Erling Haaland',
+  ]),
+  ...squad('Liverpool', [
+    'Alisson Becker',
+    'Virgil van Dijk',
+    'Trent Alexander-Arnold',
+    'Alexis Mac Allister',
+    'Luis Díaz',
+    'Mohamed Salah',
+  ]),
+  ...squad('Arsenal', [
+    'David Raya',
+    'William Saliba',
+    'Gabriel Magalhães',
+    'Declan Rice',
+    'Martin Ødegaard',
+    'Kai Havertz',
+    'Bukayo Saka',
+  ]),
+  ...squad('Chelsea', ['Enzo Fernández', 'Moisés Caicedo', 'Nicolas Jackson', 'Cole Palmer']),
+  ...squad('Manchester United', [
+    'André Onana',
+    'Bruno Fernandes',
+    'Alejandro Garnacho',
+    'Marcus Rashford',
+  ]),
+  ...squad('Tottenham', ['James Maddison', 'Son Heung-min']),
+  ...squad('Newcastle', ['Bruno Guimarães', 'Alexander Isak']),
+  ...squad('Aston Villa', ['Emiliano Martínez', 'Ollie Watkins']),
 ];
+
+const UEFA: Player[] = [
+  ...squad('Real Madrid', ['Jude Bellingham', 'Vinícius Júnior', 'Kylian Mbappé']),
+  ...squad('Barcelona', ['Lamine Yamal', 'Robert Lewandowski']),
+  ...squad('Manchester City', ['Phil Foden', 'Erling Haaland']),
+  ...squad('Bayern Múnich', ['Jamal Musiala', 'Harry Kane']),
+  ...squad('Bayer Leverkusen', ['Florian Wirtz']),
+  ...squad('Inter de Milán', ['Lautaro Martínez']),
+  ...squad('PSG', ['Achraf Hakimi', 'Ousmane Dembélé']),
+  ...squad('Arsenal', ['Bukayo Saka']),
+  ...squad('Liverpool', ['Mohamed Salah']),
+  ...squad('AC Milan', ['Rafael Leão']),
+  ...squad('Juventus', ['Dušan Vlahović']),
+  ...squad('Atlético de Madrid', ['Antoine Griezmann']),
+];
+
+const MUNDIAL: Player[] = [
+  ...squad('Argentina', ['Emiliano Martínez', 'Julián Álvarez', 'Lionel Messi']),
+  ...squad('Francia', ['Antoine Griezmann', 'Olivier Giroud', 'Kylian Mbappé']),
+  ...squad('Brasil', ['Vinícius Júnior', 'Neymar']),
+  ...squad('Portugal', ['Bruno Fernandes', 'Cristiano Ronaldo']),
+  ...squad('Croacia', ['Luka Modrić']),
+  ...squad('Inglaterra', ['Jude Bellingham', 'Harry Kane']),
+  ...squad('España', ['Pedri', 'Gavi', 'Álvaro Morata']),
+  ...squad('Bélgica', ['Kevin De Bruyne']),
+  ...squad('Marruecos', ['Yassine Bounou', 'Achraf Hakimi']),
+  ...squad('Polonia', ['Robert Lewandowski']),
+  ...squad('Países Bajos', ['Virgil van Dijk']),
+];
+
+const MATCH_ATTAX: Player[] = [
+  ...squad('Manchester City', ['Rodri', 'Kevin De Bruyne', 'Erling Haaland']),
+  ...squad('Real Madrid', ['Luka Modrić', 'Jude Bellingham', 'Vinícius Júnior']),
+  ...squad('Barcelona', ['Pedri', 'Robert Lewandowski']),
+  ...squad('Bayern Múnich', ['Jamal Musiala', 'Harry Kane']),
+  ...squad('PSG', ['Kylian Mbappé']),
+  ...squad('Liverpool', ['Virgil van Dijk', 'Mohamed Salah']),
+  ...squad('Inter de Milán', ['Lautaro Martínez']),
+  ...squad('Atlético de Madrid', ['Antoine Griezmann']),
+];
+
+const COLLECTIONS = [
+  { name: 'Panini LaLiga', publisher: 'Panini', season: 2024, total: 90, checklist: LALIGA },
+  {
+    name: 'Panini Premier League',
+    publisher: 'Panini',
+    season: 2024,
+    total: 72,
+    checklist: PREMIER,
+  },
+  { name: 'Topps Chrome UEFA', publisher: 'Topps', season: 2024, total: 54, checklist: UEFA },
+  { name: 'Panini Mundial', publisher: 'Panini', season: 2022, total: 63, checklist: MUNDIAL },
+  {
+    name: 'Topps Match Attax',
+    publisher: 'Topps',
+    season: 2023,
+    total: 45,
+    checklist: MATCH_ATTAX,
+  },
+];
+
+/** Jugador del número indicado: la plantilla se repite si la colección tiene más números. */
+function playerAt(name: string, sequenceNumber: number): Player {
+  const checklist = COLLECTIONS.find((collection) => collection.name === name)?.checklist ?? [];
+  return checklist[(sequenceNumber - 1) % checklist.length] as Player;
+}
 
 /** Generador determinista: el seed produce siempre los mismos datos. */
 function seededRandom(initial: number): () => number {
@@ -72,40 +193,6 @@ function seededRandom(initial: number): () => number {
 
 const random = seededRandom(20261106);
 const pick = <T>(items: T[]): T => items[Math.floor(random() * items.length)] as T;
-
-const escapeXml = (value: string) => value.replace(/&/g, '&amp;').replace(/</g, '&lt;');
-
-/** Ilustración genérica de cromo: una silueta con el nombre, sin marcas ni fotos reales. */
-function cardArt(
-  player: string,
-  team: string,
-  number: number,
-  primary: string,
-  secondary: string,
-): Promise<Buffer> {
-  const svg = `
-  <svg xmlns="http://www.w3.org/2000/svg" width="500" height="700">
-    <defs>
-      <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
-        <stop offset="0" stop-color="${primary}"/>
-        <stop offset="1" stop-color="${secondary}"/>
-      </linearGradient>
-    </defs>
-    <rect width="500" height="700" fill="url(#bg)"/>
-    <circle cx="250" cy="330" r="190" fill="#ffffff" opacity="0.08"/>
-    <circle cx="250" cy="270" r="62" fill="#ffffff" opacity="0.92"/>
-    <path d="M125 455 Q130 345 250 345 Q370 345 375 455 Z" fill="#ffffff" opacity="0.92"/>
-    <rect x="40" y="450" width="420" height="90" rx="10" fill="#0f172a" opacity="0.88"/>
-    <text x="250" y="492" text-anchor="middle" font-family="Arial, sans-serif"
-      font-size="${player.length > 16 ? 30 : 36}" font-weight="700" fill="#ffffff">${escapeXml(player)}</text>
-    <text x="250" y="524" text-anchor="middle" font-family="Arial, sans-serif"
-      font-size="22" fill="#cbd5e1">${escapeXml(team)}</text>
-    <circle cx="86" cy="168" r="40" fill="#0f172a" opacity="0.88"/>
-    <text x="86" y="180" text-anchor="middle" font-family="Arial, sans-serif"
-      font-size="34" font-weight="700" fill="#ffffff">${number}</text>
-  </svg>`;
-  return sharp(Buffer.from(svg)).png().toBuffer();
-}
 
 async function seedCollections() {
   const collections = [];
@@ -127,7 +214,6 @@ async function seedUserCards(
   userId: string,
   count: number,
   collections: SeededCollection[],
-  withImages: boolean,
 ): Promise<void> {
   const free = new Map(
     collections.map((collection) => [
@@ -143,19 +229,11 @@ async function seedUserCards(
     const sequenceNumber = free.get(collection.id)?.pop();
     if (sequenceNumber === undefined) continue;
 
-    const [player, team, primary, secondary] = pick(PLAYERS);
+    const [player, team] = playerAt(collection.name, sequenceNumber);
     const purchased = random() < 0.45;
-    const id = randomUUID();
-    const urls = withImages
-      ? await uploadImage(await cardArt(player, team, sequenceNumber, primary, secondary), {
-          userId,
-          cardId: id,
-        })
-      : null;
 
     await prisma.card.create({
       data: {
-        id,
         userId,
         collectionId: collection.id,
         collectionName: collection.name,
@@ -166,9 +244,6 @@ async function seedUserCards(
         purchasePrice: purchased ? Number((1 + random() * 40).toFixed(2)) : null,
         packCost: purchased ? null : random() < 0.5 ? 1.2 : 0,
         sequenceNumber,
-        imageUrl: urls?.original ?? null,
-        thumbnailUrl: urls?.thumbnail ?? null,
-        optimizedUrl: urls?.optimized ?? null,
       },
     });
   }
@@ -208,10 +283,6 @@ async function main(): Promise<void> {
     throw new Error('El seed crea cuentas con contraseña conocida: no se ejecuta en producción');
   }
 
-  const withImages = env.STORAGE_DRIVER === 'local' || Boolean(env.S3_ENDPOINT);
-  if (withImages) {
-    await storage.prepare?.();
-  }
   const passwordHash = await hashPassword(PASSWORD);
   const collections = await seedCollections();
 
@@ -221,7 +292,7 @@ async function main(): Promise<void> {
     const user = await prisma.user.create({
       data: { email, passwordHash, authProvider: 'local' },
     });
-    await seedUserCards(user.id, cards, collections, withImages);
+    await seedUserCards(user.id, cards, collections);
     await seedWishlist(user.id, collections);
     logger.info(`Usuario de demostración: ${email} (${cards} cromos)`);
   }

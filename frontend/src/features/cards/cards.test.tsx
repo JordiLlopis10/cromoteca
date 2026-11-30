@@ -217,6 +217,60 @@ describe('CardDetailModal', () => {
     await screen.findByText('15,50 €');
   });
 
+  it('si no se indicó el coste del sobre no muestra 0,00 €', async () => {
+    mockApi(detailRoutes);
+    const card = makeCard({ acquisitionSource: 'pack_opening', purchasePrice: null, packCost: 0 });
+    renderApp(<CardDetailModal card={card} onClose={vi.fn()} onEdit={vi.fn()} />);
+
+    expect(screen.getByText('No indicado')).toBeInTheDocument();
+    expect(screen.queryByText('0,00 €')).not.toBeInTheDocument();
+    await screen.findByText('15,50 €');
+  });
+
+  it('sin foto del cromo muestra la del jugador, citando autor y licencia', async () => {
+    mockApi({
+      ...detailRoutes,
+      'GET /players/photo': {
+        data: {
+          photo: {
+            playerName: 'Lionel Messi',
+            url: 'https://media.test/players/messi.webp',
+            source: 'wikipedia',
+            sourceUrl: 'https://commons.wikimedia.org/wiki/File:Messi.jpg',
+            author: 'Autora',
+            license: 'CC BY-SA 4.0',
+            licenseUrl: null,
+          },
+        },
+      },
+    });
+    const card = makeCard({
+      imageUrl: null,
+      thumbnailUrl: null,
+      optimizedUrl: null,
+      previewUrl: null,
+    });
+    renderApp(<CardDetailModal card={card} onClose={vi.fn()} onEdit={vi.fn()} />);
+
+    expect(await screen.findByAltText('Foto de Lionel Messi')).toBeInTheDocument();
+    expect(screen.getByText(/Foto de referencia del jugador, no de tu cromo/)).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: 'Foto: Autora · CC BY-SA 4.0' })).toHaveAttribute(
+      'href',
+      'https://commons.wikimedia.org/wiki/File:Messi.jpg',
+    );
+    await screen.findByText('15,50 €');
+  });
+
+  it('si no hay foto del jugador muestra su silueta', async () => {
+    mockApi({ ...detailRoutes, 'GET /players/photo': { data: { photo: null } } });
+    const card = makeCard({ thumbnailUrl: null, optimizedUrl: null, previewUrl: null });
+    renderApp(<CardDetailModal card={card} onClose={vi.fn()} onEdit={vi.fn()} />);
+
+    expect(await screen.findByRole('img', { name: 'Lionel Messi, sin foto' })).toBeInTheDocument();
+    expect(await screen.findByText(/Este cromo no tiene foto/)).toBeInTheDocument();
+    await screen.findByText('15,50 €');
+  });
+
   it('pide el historial cuando ya han llegado los precios', async () => {
     const api = mockApi(detailRoutes);
     renderApp(<CardDetailModal card={makeCard()} onClose={vi.fn()} onEdit={vi.fn()} />);

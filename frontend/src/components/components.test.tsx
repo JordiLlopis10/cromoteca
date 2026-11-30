@@ -13,11 +13,11 @@ describe('Navbar', () => {
     renderApp(<Navbar />);
 
     for (const name of [
-      'Dashboard',
+      'Inicio',
       'Cromos',
       'Buscar',
-      'Álbum',
-      'Wishlist',
+      'Álbumes',
+      'Deseos',
       'Estadísticas',
       'Exportar',
     ]) {

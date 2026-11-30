@@ -26,6 +26,8 @@ export default async function globalSetup(): Promise<void> {
       password: PASSWORD,
       port: PORT,
       persistent: false,
+      // Como en producción: sin esto, en Windows la base usaría WIN1252.
+      initdbFlags: ['--encoding=UTF8'],
       onLog: () => undefined,
       onError: () => undefined,
     });

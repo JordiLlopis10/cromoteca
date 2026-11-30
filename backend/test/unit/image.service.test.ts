@@ -4,9 +4,12 @@ import { TimeoutError, ValidationError } from '../../src/lib/errors';
 import {
   deleteImage,
   generateOptimized,
+  generatePreview,
   generateThumbnail,
   MAX_IMAGE_SIZE_BYTES,
   OPTIMIZED_MAX_BYTES,
+  storePlayerPhoto,
+  uploadCoverImage,
   uploadImage,
   validateImage,
 } from '../../src/services/image.service';
@@ -107,18 +110,37 @@ describe('generateOptimized', () => {
   });
 });
 
+describe('generatePreview', () => {
+  it('conserva el cromo entero en 400x560 como máximo', async () => {
+    const preview = await generatePreview(await makeImage(1000, 1400));
+    const info = await sharp(preview).metadata();
+
+    expect(info.format).toBe('webp');
+    expect(info.width).toBe(400);
+    expect(info.height).toBe(560);
+  });
+
+  it('no recorta una foto horizontal ni la amplía', async () => {
+    const info = await sharp(await generatePreview(await makeImage(300, 200))).metadata();
+
+    expect(info.width).toBe(300);
+    expect(info.height).toBe(200);
+  });
+});
+
 describe('uploadImage', () => {
-  it('sube las tres versiones y devuelve sus URLs', async () => {
+  it('sube las cuatro versiones y devuelve sus URLs', async () => {
     const { storage, put } = fakeStorage();
 
     const urls = await uploadImage(await makeImage(600, 900), metadata, storage);
 
-    expect(put).toHaveBeenCalledTimes(3);
+    expect(put).toHaveBeenCalledTimes(4);
     expect(urls.original).toMatch(
       /^https:\/\/cdn\.test\/cards\/user-1\/card-1\/original_\d+\.jpg$/,
     );
     expect(urls.thumbnail).toMatch(/thumb_\d+\.webp$/);
     expect(urls.optimized).toMatch(/optimized_\d+\.webp$/);
+    expect(urls.preview).toMatch(/preview_\d+\.webp$/);
   });
 
   it('conserva el tipo real del original y usa WEBP en el resto', async () => {
@@ -127,7 +149,7 @@ describe('uploadImage', () => {
     await uploadImage(await makeImage(100, 100, 'png'), metadata, storage);
 
     const contentTypes = put.mock.calls.map(([, , contentType]) => contentType).sort();
-    expect(contentTypes).toEqual(['image/png', 'image/webp', 'image/webp']);
+    expect(contentTypes).toEqual(['image/png', 'image/webp', 'image/webp', 'image/webp']);
   });
 
   it('rechaza una imagen truncada al procesarla', async () => {
@@ -146,6 +168,45 @@ describe('uploadImage', () => {
     await expect(
       uploadImage(await makeImage(50, 50), metadata, storage, 20),
     ).rejects.toBeInstanceOf(TimeoutError);
+  });
+});
+
+describe('uploadCoverImage', () => {
+  it('guarda la portada y una miniatura de 480x640', async () => {
+    const { storage, put } = fakeStorage();
+
+    const urls = await uploadCoverImage(await makeImage(1500, 2000), 'collection-1', storage);
+
+    expect(put).toHaveBeenCalledTimes(2);
+    expect(urls.cover).toMatch(/^https:\/\/cdn\.test\/collections\/collection-1\/cover_\d+\.webp$/);
+    expect(urls.thumbnail).toMatch(/cover_thumb_\d+\.webp$/);
+
+    const [cover, thumbnail] = await Promise.all(
+      put.mock.calls.map(([, body]) => sharp(body).metadata()),
+    );
+    expect(Math.max(cover?.width ?? 0, cover?.height ?? 0)).toBe(1200);
+    expect([thumbnail?.width, thumbnail?.height]).toEqual([480, 640]);
+  });
+
+  it('rechaza archivos que no son imágenes', async () => {
+    const { storage, put } = fakeStorage();
+
+    await expect(
+      uploadCoverImage(Buffer.from('nada'), 'collection-1', storage),
+    ).rejects.toBeInstanceOf(ValidationError);
+    expect(put).not.toHaveBeenCalled();
+  });
+});
+
+describe('storePlayerPhoto', () => {
+  it('recorta la foto con la proporción de un cromo', async () => {
+    const { storage, put } = fakeStorage();
+
+    const url = await storePlayerPhoto(await makeImage(1200, 800), 'abc', storage);
+
+    expect(url).toMatch(/^https:\/\/cdn\.test\/players\/abc_\d+\.webp$/);
+    const info = await sharp(put.mock.calls[0]?.[1]).metadata();
+    expect([info.format, info.width, info.height]).toEqual(['webp', 400, 560]);
   });
 });
 

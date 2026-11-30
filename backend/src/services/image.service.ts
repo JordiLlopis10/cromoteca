@@ -8,6 +8,13 @@ import type { ObjectStorage } from '../storage/types';
 export const MAX_IMAGE_SIZE_MB = 10;
 export const MAX_IMAGE_SIZE_BYTES = MAX_IMAGE_SIZE_MB * 1024 * 1024;
 export const THUMBNAIL_SIZE = 300;
+/** Vista vertical del álbum: proporción de un cromo (5:7), sin recortar. */
+export const PREVIEW_WIDTH = 400;
+export const PREVIEW_HEIGHT = 560;
+/** Portada de álbum: proporción 3:4. */
+export const COVER_THUMBNAIL_WIDTH = 480;
+export const COVER_THUMBNAIL_HEIGHT = 640;
+export const COVER_MAX_DIMENSION = 1200;
 export const OPTIMIZED_MAX_DIMENSION = 1920;
 export const OPTIMIZED_MAX_BYTES = 2 * 1024 * 1024;
 export const IMAGE_PROCESSING_TIMEOUT_MS = 60_000;
@@ -28,6 +35,12 @@ export interface ImageUrls {
   original: string;
   thumbnail: string;
   optimized: string;
+  preview: string;
+}
+
+export interface CoverUrls {
+  cover: string;
+  thumbnail: string;
 }
 
 export interface ImageMetadata {
@@ -62,6 +75,18 @@ export function generateThumbnail(file: Buffer): Promise<Buffer> {
   return sharp(file)
     .rotate() // aplica la orientación EXIF de las fotos hechas con el móvil
     .resize(THUMBNAIL_SIZE, THUMBNAIL_SIZE, { fit: 'cover', position: 'center' })
+    .webp({ quality: 85 })
+    .toBuffer();
+}
+
+/**
+ * La miniatura cuadrada (Req 10.5) recorta un cromo vertical por arriba y por abajo.
+ * El álbum usa esta versión, que conserva el cromo entero sin pesar como la optimizada.
+ */
+export function generatePreview(file: Buffer): Promise<Buffer> {
+  return sharp(file)
+    .rotate()
+    .resize(PREVIEW_WIDTH, PREVIEW_HEIGHT, { fit: 'inside', withoutEnlargement: true })
     .webp({ quality: 85 })
     .toBuffer();
 }
@@ -107,8 +132,13 @@ async function processAndUpload(
 
   let thumbnail: Buffer;
   let optimized: Buffer;
+  let preview: Buffer;
   try {
-    [thumbnail, optimized] = await Promise.all([generateThumbnail(file), generateOptimized(file)]);
+    [thumbnail, optimized, preview] = await Promise.all([
+      generateThumbnail(file),
+      generateOptimized(file),
+      generatePreview(file),
+    ]);
   } catch (error) {
     logger.info('Imagen rechazada al procesarla', { error: String(error) });
     throw new ValidationError(CORRUPT_FILE_MESSAGE);
@@ -120,19 +150,97 @@ async function processAndUpload(
     original: `${baseKey}/original_${timestamp}.${format === 'jpeg' ? 'jpg' : format}`,
     thumbnail: `${baseKey}/thumb_${timestamp}.webp`,
     optimized: `${baseKey}/optimized_${timestamp}.webp`,
+    preview: `${baseKey}/preview_${timestamp}.webp`,
   };
 
   await Promise.all([
     target.put(keys.original, file, MIME_TYPES[format]),
     target.put(keys.thumbnail, thumbnail, 'image/webp'),
     target.put(keys.optimized, optimized, 'image/webp'),
+    target.put(keys.preview, preview, 'image/webp'),
   ]);
 
   return {
     original: target.urlFor(keys.original),
     thumbnail: target.urlFor(keys.thumbnail),
     optimized: target.urlFor(keys.optimized),
+    preview: target.urlFor(keys.preview),
   };
+}
+
+async function processAndUploadCover(
+  file: Buffer,
+  collectionId: string,
+  target: ObjectStorage,
+): Promise<CoverUrls> {
+  await validateImage(file);
+
+  let cover: Buffer;
+  let thumbnail: Buffer;
+  try {
+    [cover, thumbnail] = await Promise.all([
+      sharp(file)
+        .rotate()
+        .resize(COVER_MAX_DIMENSION, COVER_MAX_DIMENSION, {
+          fit: 'inside',
+          withoutEnlargement: true,
+        })
+        .webp({ quality: 85 })
+        .toBuffer(),
+      sharp(file)
+        .rotate()
+        .resize(COVER_THUMBNAIL_WIDTH, COVER_THUMBNAIL_HEIGHT, { fit: 'cover', position: 'top' })
+        .webp({ quality: 85 })
+        .toBuffer(),
+    ]);
+  } catch (error) {
+    logger.info('Portada rechazada al procesarla', { error: String(error) });
+    throw new ValidationError(CORRUPT_FILE_MESSAGE);
+  }
+
+  const timestamp = Date.now();
+  const keys = {
+    cover: `collections/${collectionId}/cover_${timestamp}.webp`,
+    thumbnail: `collections/${collectionId}/cover_thumb_${timestamp}.webp`,
+  };
+  await Promise.all([
+    target.put(keys.cover, cover, 'image/webp'),
+    target.put(keys.thumbnail, thumbnail, 'image/webp'),
+  ]);
+  return { cover: target.urlFor(keys.cover), thumbnail: target.urlFor(keys.thumbnail) };
+}
+
+export function uploadCoverImage(
+  file: Buffer,
+  collectionId: string,
+  target: ObjectStorage = storage,
+  timeoutMs: number = IMAGE_PROCESSING_TIMEOUT_MS,
+): Promise<CoverUrls> {
+  return withTimeout(
+    processAndUploadCover(file, collectionId, target),
+    timeoutMs,
+    () => new TimeoutError('El procesamiento de la imagen ha superado los 60 segundos'),
+  );
+}
+
+/**
+ * Foto de referencia de un jugador con la proporción de un cromo. El recorte busca la
+ * zona con más detalle (normalmente la cara), porque las fotos suelen ser de partido.
+ */
+export async function storePlayerPhoto(
+  file: Buffer,
+  key: string,
+  target: ObjectStorage = storage,
+): Promise<string> {
+  await validateImage(file);
+  const photo = await sharp(file)
+    .rotate()
+    .resize(PREVIEW_WIDTH, PREVIEW_HEIGHT, { fit: 'cover', position: sharp.strategy.attention })
+    .webp({ quality: 82 })
+    .toBuffer();
+  const objectKey = `players/${key}_${Date.now()}.webp`;
+  await target.put(objectKey, photo, 'image/webp');
+  return target.urlFor(objectKey);
 }
 
 export function uploadImage(

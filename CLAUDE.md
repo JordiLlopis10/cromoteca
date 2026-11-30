@@ -25,6 +25,7 @@ Windows, Node 26. **No hay Docker, Postgres, Redis ni Python instalados.** Por e
 - `npm run dev:local` arranca todo sin Docker: PostgreSQL 15 embebido (`embedded-postgres`, puerto
   54329), Redis simulado (`ioredis-mock`, `REDIS_URL=memory://`), imágenes en disco y precios
   simulados. Los datos viven en `backend/.local` (borrarla reinicia a los datos de demostración).
+  La base local va en UTF-8; si `dev:local` avisa de otra codificación, hay que borrar esa carpeta.
   Usuario de demostración: `ana@cromoteca.dev` / `Password123!`.
 - Los Dockerfile, `docker-compose*.yml` y `deploy/nginx` **nunca se han ejecutado**. No los des por
   buenos sin probarlos.
@@ -70,7 +71,15 @@ Monorepo npm con dos workspaces: `backend` (`@cromoteca/backend`) y `frontend` (
   Proveedores: eBay (Browse API), Wallapop y Vinted (desactivados salvo que se configure su URL) y
   `mock` (`PRICE_PROVIDER_MOCK=true`).
 - **Álbum:** `GET /api/albums/:collectionId/pages/:n`. Las colecciones son un **catálogo común**
-  (no por usuario); `POST /api/cards` da de alta la colección si no existe.
+  (no por usuario); `POST /api/cards` da de alta la colección si no existe. Cada colección puede
+  tener portada (`PUT /api/collections/:id/cover`), también común a todos.
+- **Imágenes de cromos:** 4 versiones: original, miniatura cuadrada 300×300 (cuadrículas),
+  optimizada y `previewUrl` vertical 400×560 sin recortar (álbum).
+- **Fotos de jugadores:** `services/player-photo.service.ts`. Si un cromo no tiene foto propia, la
+  interfaz pide `GET /api/players/photo?name=&team=`: se busca en Wikipedia (solo licencias libres
+  de Commons), se descarga una vez a nuestro almacenamiento y se guarda en `player_photos` con autor
+  y licencia. `PLAYER_PHOTO_PROVIDER=wikipedia|none`; en los tests es `none` y se inyecta un
+  proveedor falso con `setPlayerPhotoProvider`.
 - **Lista de deseos:** tabla `wishlist_items` con `priority` (low/medium/high) y `status`
   (wanted/needed). Se vacía sola al crear o editar un cromo con ese número.
 - **Dinero:** nunca se mezclan monedas; las sumas se agrupan por moneda y no hay conversión.
@@ -79,6 +88,9 @@ Monorepo npm con dos workspaces: `backend` (`@cromoteca/backend`) y `frontend` (
 
 - `src/App.tsx`: rutas con `React.lazy`. `features/<área>/` agrupa páginas, componentes y tests por
   área (auth, cards, search, album, wishlist, statistics, export, dashboard).
+- Álbum: `/album` es la estantería (`AlbumShelfPage`) y `/album/:collectionId?page=N` el visor, con
+  doble página en escritorio. `features/cards/CardFace.tsx` dibuja un cromo: la foto propia si la
+  hay; si no, los colores del equipo (`utils/cardStyle.ts`) y la foto de referencia del jugador.
 - Datos del servidor con **RTK Query** (`api/api.ts`, base query sobre axios en `api/client.ts`);
   Redux solo tiene el slice `auth`. Las mutaciones invalidan etiquetas (`CARD_DEPENDENT_TAGS`) para
   refrescar estadísticas, álbum y lista de deseos al instante.

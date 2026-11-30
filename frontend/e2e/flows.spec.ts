@@ -5,7 +5,7 @@ import { addCard, logout, PASSWORD, registerNewUser, uniqueId } from './helpers'
 test.describe('autenticación', () => {
   test('registro, cierre de sesión y nuevo inicio de sesión', async ({ page }) => {
     const email = await registerNewUser(page);
-    await expect(page.getByRole('heading', { name: 'Dashboard' })).toBeVisible();
+    await expect(page.getByRole('heading', { name: 'Inicio' })).toBeVisible();
 
     await logout(page);
 
@@ -57,7 +57,7 @@ test.describe('autenticación', () => {
   test('la sesión se conserva al recargar', async ({ page }) => {
     await registerNewUser(page);
     await page.reload();
-    await expect(page.getByRole('heading', { name: 'Dashboard' })).toBeVisible();
+    await expect(page.getByRole('heading', { name: 'Inicio' })).toBeVisible();
   });
 
   test('sin Google configurado el acceso con Google vuelve al login con un aviso', async ({
@@ -98,11 +98,11 @@ test('flujo completo: cromo, búsqueda, álbum, precios, estadísticas y exporta
   await page.fill('input[name="playerName"]', 'MBAP');
   await expect(page.locator('.search-results .player-name')).toHaveText(['Kylian Mbappé']);
 
-  // Álbum: ranura ocupada y 9 ranuras por página.
-  await page.getByRole('link', { name: 'Álbum' }).click();
-  await page.getByRole('combobox', { name: 'Colección' }).click();
-  await page.getByRole('option', { name: new RegExp(collectionName) }).click();
-  await expect(page.locator('.album-slot')).toHaveCount(9);
+  // Álbum: se elige en la estantería; ranura ocupada y 9 ranuras por página.
+  await page.getByRole('link', { name: 'Álbumes', exact: true }).click();
+  await page.getByRole('link', { name: `Abrir el álbum ${collectionName} 2024` }).click();
+  const firstPage = page.getByRole('region', { name: 'Página 1', exact: true });
+  await expect(firstPage.locator('.album-slot')).toHaveCount(9);
   await expect(page.locator('.album-slot.owned')).toHaveCount(1);
   await expect(page.getByText('1 de 18 cromos')).toBeVisible();
   await expect(page.getByRole('button', { name: 'Anterior' })).toBeDisabled();
@@ -146,8 +146,7 @@ test('lista de deseos: marcar, priorizar, adquirir y eliminar', async ({ page })
   });
 
   await page.goto('/album');
-  await page.getByRole('combobox', { name: 'Colección' }).click();
-  await page.getByRole('option', { name: new RegExp(collectionName) }).click();
+  await page.getByRole('link', { name: `Abrir el álbum ${collectionName} 2024` }).click();
 
   // Marca dos cromos vacíos.
   await page.getByRole('button', { name: 'Ranura 2: sin cromo' }).click();
@@ -164,7 +163,7 @@ test('lista de deseos: marcar, priorizar, adquirir y eliminar', async ({ page })
   ).toBeVisible();
 
   // Cambia la prioridad en la lista de deseos.
-  await page.getByRole('link', { name: 'Wishlist' }).click();
+  await page.getByRole('link', { name: 'Deseos', exact: true }).click();
   await expect(page.getByText('2 cromos')).toBeVisible();
   await page.getByRole('combobox', { name: 'Prioridad' }).first().click();
   await page.getByRole('option', { name: 'Alta' }).click();

@@ -11,6 +11,8 @@ documentos no se han modificado, salvo las casillas de `tasks.md`.
 | Ventas de eBay | La API Browse solo da anuncios activos. Las ventas requieren Marketplace Insights, de acceso restringido. Implementado tras `EBAY_INSIGHTS_ENABLED`. | Solicitar el acceso. Sin él, Req 4.6 no tendrá ventas reales. |
 | Imagen de MinIO | `minio/minio` y `minio/mc` ya no existen en Docker Hub. Se usa `pgsty/minio`, una compilación comunitaria, fijada a una versión. | Aceptarla, o usar AWS S3 u otro servicio compatible. |
 | Cuentas vinculadas | Sin verificación de email, alguien podría registrar el email de otra persona con contraseña antes de que esa persona entre con Google: la cuenta se vincularía y la contraseña seguiría válida. | Añadir verificación de email si la aplicación deja de ser personal. |
+| Portadas de álbum | Son del catálogo común, como el resto de la colección: cualquier usuario puede cambiarlas o quitarlas y las ven todos. | Restringirlo (p. ej. a quien tenga cromos de esa colección) si la aplicación deja de ser personal. |
+| Fotos de jugadores | Se buscan en Wikipedia por nombre, con el equipo como pista. La foto se guarda por nombre: dos jugadores homónimos comparten la del primero que se buscó. Algunos artículos usan fotos de grupo («Rodri»), y el recorte automático puede centrarse en otro jugador. | Permitir elegir o corregir la foto de un jugador si resulta un problema. |
 
 ## Problemas abiertos
 
@@ -19,6 +21,8 @@ documentos no se han modificado, salvo las casillas de `tasks.md`.
 | Tests del frontend en rojo (2026-11-11) | 106 de 157 fallaban con `Invalid Chai property: toBeInTheDocument`. Con Vitest 5.1, `@testing-library/jest-dom/vitest` se carga fuera del ejecutor de módulos de Vitest y registra sus matchers en otra instancia de `expect`, no en la que usan los tests. | Resuelto: `src/test/setup.ts` registra los matchers con `expect.extend(matchers)` desde `@testing-library/jest-dom/matchers`. 157/157 en verde en tres ejecuciones seguidas. |
 | Backend | Typecheck sin errores y 371/371 tests (unitarios e integración) en verde el 2026-11-11. | OK |
 | Git | El proyecto estuvo sin versionar hasta el 2026-11-11. | Resuelto: repositorio privado en GitHub (`JordiLlopis10/cromoteca`). |
+| Codificación de la base local (2026-11-11) | En Windows, `embedded-postgres` creaba la base en WIN1252: los nombres con letras como «ć» o «š» («Modrić», «Vlahović») fallaban al guardarse. En Docker y producción PostgreSQL usa UTF-8. | Resuelto: `dev:local` y los tests de integración inicializan la base en UTF-8. Si una base local antigua no es UTF-8, `dev:local` avisa al arrancar: hay que borrar `backend/.local`. |
+| Página de álbum fuera de rango | `/album?page=999` mostraba «Página inválida» con un «Reintentar» inútil. | Resuelto: el visor lleva a la última página que existe. |
 
 ## Sin verificar
 
@@ -57,6 +61,20 @@ documentos no se han modificado, salvo las casillas de `tasks.md`.
 | Las colecciones pertenecen a un catálogo común, no a un usuario (tarea 11.1 decía lo contrario) | Se mantiene el catálogo común del diseño. Cualquier usuario puede añadir colecciones y nadie puede editarlas. |
 | La imagen era obligatoria en el esquema pero opcional en el resto | Las columnas de URL admiten NULL. |
 | Duplicados: `UNIQUE` no detecta filas con número NULL | Comprobación en el servicio. Mismo número, o mismo jugador, equipo y temporada si alguno no tiene número. |
+
+## Ampliaciones fuera de la especificación
+
+Añadidas el 2026-11-11 a petición del usuario, para que el álbum se parezca a uno real.
+
+| Ampliación | Detalle | Requisitos afectados |
+| --- | --- | --- |
+| Estantería de álbumes | `/album` muestra todos los álbumes con su tapa y su progreso; `/album/:collectionId?page=N` abre uno. Sustituye al selector de colección. Los enlaces antiguos `/album?collection=` redirigen. | Req 5 (el álbum sigue teniendo 9 cromos por página) |
+| Doble página | En escritorio (≥ 1024 px) el álbum se ve abierto, con dos páginas enfrentadas, y se avanza de dos en dos. En móvil y tableta, una página. También se pasa página con las flechas del teclado o deslizando el dedo. | Req 5.10-5.12: la paginación indica «Páginas 1–2 de 10» |
+| Portadas | `PUT/DELETE /api/collections/:id/cover`. Columnas `cover_image_url` y `cover_thumbnail_url` (WEBP, 1200 px y 480x640). Sin portada se genera una con los colores de la editorial y tres cromos del usuario. | Diseño: tabla `collections` |
+| Vista vertical del cromo | Cuarta versión de cada imagen, `preview_url` (400x560 como máximo, sin recortar), para el álbum. La miniatura cuadrada de 300x300 se mantiene para las cuadrículas. Las imágenes subidas antes no la tienen: el álbum usa su miniatura. | Req 10.3-10.5 |
+| Fotos de referencia de jugadores | `GET /api/players/photo?name=&team=`. Si un cromo no tiene foto propia, se muestra la del jugador sacada de Wikipedia (solo licencias libres de Wikimedia Commons), con autor y licencia en la ficha. Se descarga una vez y se sirve desde nuestro almacenamiento (tabla `player_photos`); las búsquedas sin resultado se recuerdan una semana. `PLAYER_PHOTO_PROVIDER=none` lo desactiva. | Ninguno: la foto del cromo del usuario siempre tiene prioridad |
+| Datos de demostración | Cada colección tiene una lista fija de jugadores por número, igual para todos los usuarios. Los cromos ya no llevan imagen generada. | — |
+| Interfaz en español | Menú: «Inicio», «Álbumes» y «Deseos» en lugar de «Dashboard», «Álbum» y «Wishlist». La ficha muestra «No indicado» en lugar de «0,00 €» si no se indicó el coste. | Req 6.4 (se sigue guardando 0.00) |
 
 ## Errores del diseño corregidos
 

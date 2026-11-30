@@ -42,14 +42,14 @@ export default function DashboardPage() {
   return (
     <>
       <PageHeader
-        title="Dashboard"
+        title="Inicio"
         actions={
           <Box sx={{ display: 'flex', flexWrap: 'wrap', gap: 1 }}>
             <Button component={Link} to="/cards?new=1" variant="contained" startIcon={<AddIcon />}>
               Añadir cromo
             </Button>
             <Button component={Link} to="/album" variant="outlined" startIcon={<AutoStoriesIcon />}>
-              Ver álbum
+              Mis álbumes
             </Button>
             <Button component={Link} to="/search" variant="outlined" startIcon={<SearchIcon />}>
               Buscar

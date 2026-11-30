@@ -9,6 +9,7 @@ import {
   DialogTitle,
   Divider,
   IconButton,
+  Link,
   Typography,
   useMediaQuery,
   useTheme,
@@ -20,8 +21,9 @@ import { errorMessage } from '@/api/errors';
 import { LoadingSpinner } from '@/components/LoadingSpinner';
 import type { Card } from '@/types';
 import { acquisitionLabels, cardCost, formatMoney } from '@/utils/format';
-import { CardThumbnail } from './CardThumbnail';
+import { CardFace } from './CardFace';
 import { PriceInformation } from './PriceInformation';
+import { photoCredit, usePlayerPhoto } from './usePlayerPhoto';
 
 // Recharts es la dependencia más pesada: solo se descarga al abrir la ficha de un cromo.
 const MarketHistory = lazy(() => import('./MarketHistory'));
@@ -30,6 +32,31 @@ interface CardDetailModalProps {
   card: Card;
   onClose: () => void;
   onEdit: (card: Card) => void;
+}
+
+/** Las licencias libres piden citar al autor; y conviene dejar claro que no es tu cromo. */
+function ReferencePhotoNote({ playerName, team }: { playerName: string; team: string }) {
+  const { photo } = usePlayerPhoto(playerName, team);
+  return (
+    <Typography variant="caption" color="text.secondary" component="p" sx={{ mt: 1 }}>
+      {photo ? (
+        <>
+          Foto de referencia del jugador, no de tu cromo.{' '}
+          {photo.sourceUrl ? (
+            <Link href={photo.sourceUrl} target="_blank" rel="noopener noreferrer">
+              {photoCredit(photo)}
+            </Link>
+          ) : (
+            photoCredit(photo)
+          )}
+          , vía Wikimedia Commons.
+        </>
+      ) : (
+        'Este cromo no tiene foto.'
+      )}{' '}
+      Puedes subir la foto de tu cromo desde «Editar».
+    </Typography>
+  );
 }
 
 function Detail({ label, value }: { label: string; value: string }) {
@@ -84,16 +111,31 @@ export function CardDetailModal({ card, onClose, onEdit }: CardDetailModalProps)
             gridTemplateColumns: { xs: 'minmax(0, 1fr)', sm: '260px minmax(0, 1fr)' },
           }}
         >
-          <Box sx={{ borderRadius: 2, overflow: 'hidden', alignSelf: 'start' }}>
-            {card.optimizedUrl ? (
-              <Box
-                component="img"
-                src={card.optimizedUrl}
-                alt={`Cromo de ${card.playerName}`}
-                sx={{ display: 'block', width: '100%', height: 'auto' }}
-              />
-            ) : (
-              <CardThumbnail card={card} />
+          <Box sx={{ alignSelf: 'start', maxWidth: 320, width: '100%', mx: 'auto' }}>
+            <Box
+              sx={{
+                borderRadius: 2,
+                overflow: 'hidden',
+                boxShadow: '0 6px 18px rgba(20, 20, 10, 0.25)',
+              }}
+            >
+              {card.optimizedUrl ? (
+                <Box
+                  component="img"
+                  src={card.optimizedUrl}
+                  alt={`Cromo de ${card.playerName}`}
+                  sx={{ display: 'block', width: '100%', height: 'auto' }}
+                />
+              ) : (
+                <CardFace
+                  playerName={card.playerName}
+                  team={card.team}
+                  sequenceNumber={card.sequenceNumber}
+                />
+              )}
+            </Box>
+            {!card.optimizedUrl && (
+              <ReferencePhotoNote playerName={card.playerName} team={card.team} />
             )}
           </Box>
           <Box
@@ -115,7 +157,12 @@ export function CardDetailModal({ card, onClose, onEdit }: CardDetailModalProps)
               label="Fuente de adquisición"
               value={acquisitionLabels[card.acquisitionSource]}
             />
-            <Detail label={costLabel} value={formatMoney(cardCost(card), card.currency)} />
+            <Detail
+              label={costLabel}
+              value={
+                cardCost(card) > 0 ? formatMoney(cardCost(card), card.currency) : 'No indicado'
+              }
+            />
           </Box>
         </Box>
 

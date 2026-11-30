@@ -89,6 +89,7 @@ services:
       EBAY_INSIGHTS_ENABLED: ${EBAY_INSIGHTS_ENABLED:-false}
       WALLAPOP_API_URL: ${WALLAPOP_API_URL:-}
       VINTED_API_URL: ${VINTED_API_URL:-}
+      PLAYER_PHOTO_PROVIDER: ${PLAYER_PHOTO_PROVIDER:-wikipedia}
     networks: [internal]
     depends_on:
       migrate:

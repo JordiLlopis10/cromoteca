@@ -61,6 +61,9 @@ const envSchema = z.object({
   // Wallapop y Vinted no tienen API pública: solo se usan si se configura una URL.
   WALLAPOP_API_URL: optionalString,
   VINTED_API_URL: optionalString,
+
+  // Fotos de referencia de los jugadores: Wikipedia (licencias libres) o ninguna.
+  PLAYER_PHOTO_PROVIDER: z.enum(['wikipedia', 'none']).default('wikipedia'),
 });
 
 export type Env = z.infer<typeof envSchema>;

@@ -30,9 +30,29 @@ export interface Card {
   imageUrl: string | null;
   thumbnailUrl: string | null;
   optimizedUrl: string | null;
+  /** Versión vertical para el álbum (400x560 como máximo, sin recortar). */
+  previewUrl: string | null;
   sequenceNumber: number | null;
   createdAt: string;
   updatedAt: string;
+}
+
+/** Foto de referencia de un jugador (Wikimedia Commons), con su autoría. */
+export interface PlayerPhoto {
+  playerName: string;
+  url: string;
+  source: string;
+  sourceUrl: string | null;
+  author: string | null;
+  license: string | null;
+  licenseUrl: string | null;
+}
+
+export interface FeaturedPlayer {
+  playerName: string;
+  team: string;
+  /** Foto del cromo del usuario, si la subió. */
+  imageUrl: string | null;
 }
 
 export interface Pagination {
@@ -70,6 +90,9 @@ export interface CollectionSummary {
   totalCards: number;
   ownedCards: number;
   completionPercentage: number;
+  coverUrl: string | null;
+  coverThumbnailUrl: string | null;
+  featuredPlayers: FeaturedPlayer[];
 }
 
 export interface SearchFiltersValue {

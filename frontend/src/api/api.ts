@@ -10,6 +10,7 @@ import type {
   CollectionSummary,
   GroupingCategory,
   InvestmentStatistics,
+  PlayerPhoto,
   PriceHistoryResponse,
   PriceResponse,
   SearchFiltersValue,
@@ -69,6 +70,28 @@ export const api = createApi({
       query: () => ({ url: '/collections' }),
       transformResponse: (response: { collections: CollectionSummary[] }) => response.collections,
       providesTags: ['Collection'],
+    }),
+    setCollectionCover: build.mutation<CollectionSummary, { collectionId: string; image: File }>({
+      query: ({ collectionId, image }) => {
+        const data = new FormData();
+        data.append('image', image);
+        // Procesar la imagen puede llevar hasta 60 s en el servidor (Req 10.9).
+        return { url: `/collections/${collectionId}/cover`, method: 'PUT', data, timeout: 70_000 };
+      },
+      transformResponse: (response: { collection: CollectionSummary }) => response.collection,
+      invalidatesTags: ['Collection', 'Album'],
+    }),
+    removeCollectionCover: build.mutation<CollectionSummary, string>({
+      query: (collectionId) => ({ url: `/collections/${collectionId}/cover`, method: 'DELETE' }),
+      transformResponse: (response: { collection: CollectionSummary }) => response.collection,
+      invalidatesTags: ['Collection', 'Album'],
+    }),
+
+    // La foto de un jugador no cambia durante la sesión: se conserva una hora en caché.
+    getPlayerPhoto: build.query<PlayerPhoto | null, { name: string; team?: string }>({
+      query: (params) => ({ url: '/players/photo', params }),
+      transformResponse: (response: { photo: PlayerPhoto | null }) => response.photo,
+      keepUnusedDataFor: 3600,
     }),
 
     getCards: build.query<CardListResponse, CardListParams>({
@@ -147,6 +170,7 @@ export const {
   useGetCollectionsQuery,
   useGetGroupedCardsQuery,
   useGetInvestmentStatisticsQuery,
+  useGetPlayerPhotoQuery,
   useGetPriceHistoryQuery,
   useGetPricesQuery,
   useGetSessionQuery,
@@ -155,8 +179,10 @@ export const {
   useLoginMutation,
   useLogoutMutation,
   useRegisterMutation,
+  useRemoveCollectionCoverMutation,
   useRemoveFromWishlistMutation,
   useSearchCardsQuery,
+  useSetCollectionCoverMutation,
   useUpdateWishlistItemMutation,
 } = api;
 

@@ -102,6 +102,7 @@ export function makeCard(overrides: Partial<Card> = {}): Card {
     imageUrl: 'https://cdn.test/original.jpg',
     thumbnailUrl: 'https://cdn.test/thumb.webp',
     optimizedUrl: 'https://cdn.test/optimized.webp',
+    previewUrl: 'https://cdn.test/preview.webp',
     sequenceNumber: 7,
     createdAt: '2026-01-01T00:00:00.000Z',
     updatedAt: '2026-01-01T00:00:00.000Z',
@@ -118,6 +119,9 @@ export function makeCollection(overrides: Partial<CollectionSummary> = {}): Coll
     totalCards: 27,
     ownedCards: 9,
     completionPercentage: 33.3,
+    coverUrl: null,
+    coverThumbnailUrl: null,
+    featuredPlayers: [],
     ...overrides,
   };
 }
